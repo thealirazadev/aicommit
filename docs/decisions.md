@@ -132,3 +132,17 @@ An empty result is an `ApiError` (exit 6) rather than an empty commit. The draft
 preview and in `--dry-run` output exactly as they will be committed. The diff itself is read
 with `--no-color --no-ext-diff`, so a `color.ui = always` or `diff.external` setting in the
 user's git config cannot put escape codes or another tool's output into the prompt.
+
+## 15. No draft while a merge, cherry-pick or revert waits for its commit
+
+When one of these stops for conflicts (or runs with `--no-commit`), git has already written
+the message it wants in `MERGE_MSG` (`Merge branch 'x'`, the picked commit's message,
+`Revert "..."`), and `git diff --cached` holds everything the operation brings in rather
+than a change the user wrote. Drafting from that diff replaced git's message with a
+Conventional subject that described the whole incoming branch as new work, on a commit that
+still had two parents. `gitstate.require_no_operation_in_progress` checks for
+`MERGE_HEAD`, `CHERRY_PICK_HEAD` and `REVERT_HEAD` through `git rev-parse --git-path`, so
+linked worktrees resolve to their own state, and stops with exit code 8 and the
+`git <operation> --continue` / `--abort` command to run instead. Nothing is sent to the API.
+A rebase is not blocked: committing at an `edit` stop is how a commit is split, and that is
+exactly the kind of commit aicommit is for.

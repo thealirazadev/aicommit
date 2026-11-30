@@ -96,6 +96,7 @@ Actions:
 | 5    | Authentication error — API key missing or invalid.           |
 | 6    | API / network error (connection, timeout, rate limit, 5xx). |
 | 7    | git commit failed.                                           |
+| 8    | A merge, cherry-pick or revert is waiting for its commit.    |
 | 130  | Aborted by the user (quit at the prompt or Ctrl-C).          |
 
 These are the single source of truth for exit codes; `src/aicommit/errors.py` defines the matching error classes.

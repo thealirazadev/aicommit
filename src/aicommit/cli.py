@@ -13,6 +13,7 @@ from rich.text import Text
 from aicommit import __version__, git
 from aicommit.config import ENV_FILENAME, load_config, load_env_file
 from aicommit.errors import AicommitError
+from aicommit.gitstate import require_no_operation_in_progress
 from aicommit.logging import configure_logging, log_event
 from aicommit.message import edit_message, present_message, prompt_choice
 from aicommit.model import draft_message
@@ -148,6 +149,7 @@ def main(
         if root is not None:
             load_env_file(root / ENV_FILENAME)
         config = load_config(model=model, commit_type=commit_type, scope=scope)
+        require_no_operation_in_progress()
         diff = git.require_staged_diff()
         diff, was_summarized = git.build_diff_payload(diff, config.max_diff_bytes)
         if was_summarized:

@@ -14,6 +14,7 @@ Test modules:
 - `test_model.py`: `draft_message` with a fake Anthropic client: returns text on success, strips a wrapping code fence, rejects an empty draft, and sends the configured model, diff and constraints; maps `AuthenticationError`/`PermissionDeniedError` and a missing key to `AuthError` (exit 5), `RateLimitError`/`APIConnectionError`/`APITimeoutError`/`APIStatusError(>=500)` to `ApiError` (exit 6), and re-raises other status errors.
 - `test_config.py`: precedence (default < file < env < flag), local file over the XDG file, a malformed or wrongly typed config file raising a friendly error, and the `.env` loader (allowed keys only, never overriding the environment).
 - `test_message.py`: choice parsing (a/e/r/q and words, case-insensitive, blank default, invalid re-prompt), the prompt showing every choice letter, and the edit cases (edited text, unchanged editor, blank save).
+- `test_gitstate.py`: real conflicted merges, cherry-picks and reverts, a `--no-commit` merge and a linked worktree are detected (and a clean repo or a non-repo is not); the CLI exits 8 without calling the API or committing, leaving git's `MERGE_MSG` in place.
 - `test_cli.py`: end to end through click's `CliRunner` with drafting mocked: dry-run, `--yes`, accept, quit (130), edit, regenerate (a second draft call), `--edit`, spinner on and off a TTY, `--quiet`, `--verbose` without the key, color and `NO_COLOR`, oversized diffs, and the exit codes for every unhappy path.
 - `test_package.py`: the version is defined and the CLI runs.
 
