@@ -33,18 +33,6 @@ def _drafting_status(text: str, *, quiet: bool):
     return _stdout.status(text)
 
 
-def _check_type(_ctx, _param, value: str | None) -> str | None:
-    if value is not None and not is_valid_type(value):
-        raise click.BadParameter("must be a lower-case word such as feat or fix.")
-    return value
-
-
-def _check_scope(_ctx, _param, value: str | None) -> str | None:
-    if value is not None and not is_valid_scope(value):
-        raise click.BadParameter("must be one line without parentheses or colons.")
-    return value
-
-
 def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: str):
     """Draft a message under the spinner, logging timing and size."""
     started = time.perf_counter()
@@ -59,6 +47,18 @@ def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: 
         duration_ms=duration_ms,
     )
     return message
+
+
+def _check_type(_ctx, _param, value: str | None) -> str | None:
+    if value is not None and not is_valid_type(value):
+        raise click.BadParameter("must be a lower-case word such as feat or fix.")
+    return value
+
+
+def _check_scope(_ctx, _param, value: str | None) -> str | None:
+    if value is not None and not is_valid_scope(value):
+        raise click.BadParameter("must be one line without parentheses or colons.")
+    return value
 
 
 @click.command()
