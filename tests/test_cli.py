@@ -432,3 +432,19 @@ def test_api_key_is_loaded_from_repo_root_dotenv(temp_git_repo, monkeypatch) -> 
     result = CliRunner().invoke(main, ["--dry-run"])
     assert result.exit_code == 0
     assert seen["key"] == "sk-ant-from-dotenv"
+
+
+def test_non_utf8_staged_file_still_drafts(temp_git_repo, monkeypatch) -> None:
+    (temp_git_repo / "latin1.txt").write_bytes(b"caf\xe9\n")
+    subprocess.run(["git", "add", "latin1.txt"], cwd=temp_git_repo, check=True)
+    seen: list[str] = []
+
+    def fake_draft(diff, config):
+        seen.append(diff)
+        return "chore: add latin1 sample"
+
+    monkeypatch.setattr("aicommit.cli.draft_message", fake_draft)
+    result = CliRunner().invoke(main, ["--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "chore: add latin1 sample" in result.output
+    assert "latin1.txt" in seen[0]
