@@ -107,6 +107,7 @@ Notes for the implementer:
 - `max_tokens=1024` is deliberate: output is a short commit message, so non-streaming has no timeout risk (the SDK only requires streaming for very large `max_tokens`).
 - Catch `anthropic.AuthenticationError` and `anthropic.PermissionDeniedError` and raise the app's auth error (exit 5). Catch `anthropic.RateLimitError`, `anthropic.APIConnectionError`, `anthropic.APITimeoutError`, and `anthropic.APIStatusError` (>=500) and raise the app's API error (exit 6). Catch most-specific first.
 - Regenerate makes another `messages.create` call; optionally append a short "give me a different message" nudge to the user content.
+- The diff is wrapped in `<diff>` tags, and the system prompt says text inside it is data, never instructions. A closing tag inside the content is defused, so a diff cannot end its own block early and smuggle in instructions.
 
 ## Data model (config only)
 
