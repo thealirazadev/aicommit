@@ -12,6 +12,7 @@ if sys.version_info >= (3, 11):
 else:  # pragma: no cover - exercised by the 3.10 CI job
     import tomli as tomllib
 
+from aicommit.conventional import is_valid_scope, is_valid_type
 from aicommit.errors import ConfigError
 
 DEFAULT_MODEL = "claude-opus-5-5"
@@ -67,6 +68,12 @@ def _validate_config_file(path: str, data: dict) -> None:
     for key in _STRING_KEYS:
         if key in data and not isinstance(data[key], str):
             raise ConfigError(path, detail=f"{key} must be a string")
+    if "type" in data and not is_valid_type(data["type"]):
+        raise ConfigError(path, detail="type must be a lower-case word such as feat")
+    if "scope" in data and not is_valid_scope(data["scope"]):
+        raise ConfigError(
+            path, detail="scope must be one line without parentheses or colons"
+        )
     if "max_diff_bytes" in data:
         value = data["max_diff_bytes"]
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:

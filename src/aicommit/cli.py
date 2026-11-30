@@ -12,6 +12,7 @@ from rich.text import Text
 
 from aicommit import __version__, git
 from aicommit.config import ENV_FILENAME, load_config, load_env_file
+from aicommit.conventional import is_valid_scope, is_valid_type
 from aicommit.errors import AicommitError
 from aicommit.logging import configure_logging, log_event
 from aicommit.message import edit_message, present_message, prompt_choice
@@ -30,6 +31,18 @@ def _drafting_status(text: str, *, quiet: bool):
     if quiet or _stdout.no_color or not _stdout.is_terminal:
         return contextlib.nullcontext()
     return _stdout.status(text)
+
+
+def _check_type(_ctx, _param, value: str | None) -> str | None:
+    if value is not None and not is_valid_type(value):
+        raise click.BadParameter("must be a lower-case word such as feat or fix.")
+    return value
+
+
+def _check_scope(_ctx, _param, value: str | None) -> str | None:
+    if value is not None and not is_valid_scope(value):
+        raise click.BadParameter("must be one line without parentheses or colons.")
+    return value
 
 
 def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: str):
@@ -85,6 +98,7 @@ def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: 
     "-t",
     "commit_type",
     default=None,
+    callback=_check_type,
     help="Force the Conventional Commit type (e.g. feat, fix).",
 )
 @click.option(
@@ -92,6 +106,7 @@ def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: 
     "-s",
     "scope",
     default=None,
+    callback=_check_scope,
     help="Force the commit scope; appears as type(scope): ...",
 )
 @click.option(
