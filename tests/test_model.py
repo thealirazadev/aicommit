@@ -1,5 +1,7 @@
 """Tests for `draft_message`, with the Anthropic API fully mocked."""
 
+import logging
+
 import anthropic
 import httpx
 import pytest
@@ -132,6 +134,48 @@ def test_draft_message_sets_a_request_timeout(fake_anthropic_client) -> None:
     # Without a config value the timeout is still bounded, unlike the SDK default.
     draft_message("diff", Config(), client_factory=lambda: fake_anthropic_client)
     assert fake_anthropic_client.calls[1]["timeout"] == 60.0
+
+
+class _UsageClient:
+    """Fake client whose response carries usage and a stop reason."""
+
+    def __init__(self, text: str, stop_reason: str) -> None:
+        self._text = text
+        self._stop_reason = stop_reason
+        self.messages = self
+
+    def create(self, **kwargs):
+        usage = type("Usage", (), {"input_tokens": 1234, "output_tokens": 56})()
+        return type(
+            "Response",
+            (),
+            {
+                "content": [_TextBlock(self._text)],
+                "usage": usage,
+                "stop_reason": self._stop_reason,
+            },
+        )()
+
+
+def test_draft_message_logs_token_usage(caplog) -> None:
+    client = _UsageClient("feat: add x", "end_turn")
+    with caplog.at_level(logging.DEBUG, logger="aicommit"):
+        draft_message("diff", Config(), client_factory=lambda: client)
+    usage = [r.getMessage() for r in caplog.records if "event=usage" in r.getMessage()]
+    assert usage == [
+        "event=usage input_tokens=1234 output_tokens=56 stop_reason=end_turn"
+    ]
+    assert not any(r.levelno >= logging.WARNING for r in caplog.records)
+
+
+def test_draft_message_warns_when_output_limit_is_hit(caplog) -> None:
+    client = _UsageClient("feat: add x\n\nA body that was cut", "max_tokens")
+    with caplog.at_level(logging.WARNING, logger="aicommit"):
+        result = draft_message("diff", Config(), client_factory=lambda: client)
+    assert result.startswith("feat: add x")
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "output limit" in warnings[0]
 
 
 def test_server_status_error_maps_to_api_error() -> None:

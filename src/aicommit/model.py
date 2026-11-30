@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Callable
 
@@ -9,6 +10,7 @@ import anthropic
 
 from aicommit.config import Config
 from aicommit.errors import ApiError, AuthError
+from aicommit.logging import LOGGER_NAME, log_event
 from aicommit.prompt import SYSTEM_PROMPT, build_prompt
 
 ClientFactory = Callable[[], anthropic.Anthropic]
@@ -34,6 +36,30 @@ def clean_message(text: str) -> str:
     ):
         lines = lines[1:-1]
     return "\n".join(lines).strip()
+
+
+def _log_response(response: object) -> None:
+    """Log token usage and warn when the draft was cut off by the output limit.
+
+    The SDK's response carries `usage` and `stop_reason`; both are read
+    defensively so a minimal stand-in response is still accepted.
+    """
+    logger = logging.getLogger(LOGGER_NAME)
+    usage = getattr(response, "usage", None)
+    stop_reason = getattr(response, "stop_reason", None)
+    log_event(
+        logger,
+        "usage",
+        input_tokens=getattr(usage, "input_tokens", None),
+        output_tokens=getattr(usage, "output_tokens", None),
+        stop_reason=stop_reason,
+    )
+    if stop_reason == "max_tokens":
+        logger.warning(
+            "Warning: The draft reached the %d token output limit and may be cut "
+            "off. Review it before accepting.",
+            MAX_OUTPUT_TOKENS,
+        )
 
 
 def draft_message(
@@ -93,6 +119,7 @@ def draft_message(
                 detail=str(error),
             ) from error
         raise
+    _log_response(response)
     text = "".join(block.text for block in response.content if block.type == "text")
     message = clean_message(text)
     if not message:

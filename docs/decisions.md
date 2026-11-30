@@ -53,7 +53,9 @@ message is short, so streaming would add complexity without any timeout benefit.
 adds no retry loop of its own because the SDK already retries rate limits and server errors.
 Each attempt is bounded by `timeout` (60 seconds by default, configurable in the config
 file) because the SDK's own default is ten minutes, which left the spinner running long
-after anyone would expect an answer; a timeout names the limit in its error.
+after anyone would expect an answer; a timeout names the limit in its error. Token usage
+and the stop reason are logged under `--verbose`, and a draft that stops at the output
+limit prints a `Warning:` so a cut-off message is not accepted unnoticed.
 SDK exceptions are mapped most specific first: authentication and permission errors become
 `AuthError` (exit 5); rate limits, connection errors and timeouts become `ApiError` (exit 6);
 other status errors become `ApiError` only for 5xx. A non-auth 4xx is deliberately re-raised
