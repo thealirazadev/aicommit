@@ -115,6 +115,25 @@ def test_timeout_error_maps_to_api_error() -> None:
         draft_message("diff", Config(), client_factory=lambda: client)
 
 
+def test_timeout_error_names_the_configured_limit() -> None:
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    client = _RaisingClient(anthropic.APITimeoutError(request=request))
+    with pytest.raises(ApiError) as excinfo:
+        draft_message("diff", Config(timeout=12.5), client_factory=lambda: client)
+    assert "12.5 seconds" in excinfo.value.message
+    assert excinfo.value.exit_code == 6
+
+
+def test_draft_message_sets_a_request_timeout(fake_anthropic_client) -> None:
+    draft_message(
+        "diff", Config(timeout=30), client_factory=lambda: fake_anthropic_client
+    )
+    assert fake_anthropic_client.calls[0]["timeout"] == 30
+    # Without a config value the timeout is still bounded, unlike the SDK default.
+    draft_message("diff", Config(), client_factory=lambda: fake_anthropic_client)
+    assert fake_anthropic_client.calls[1]["timeout"] == 60.0
+
+
 def test_server_status_error_maps_to_api_error() -> None:
     error = anthropic.APIStatusError("server error", response=_response(503), body=None)
     client = _RaisingClient(error)

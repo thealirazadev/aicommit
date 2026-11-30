@@ -14,6 +14,7 @@ from aicommit.prompt import SYSTEM_PROMPT, build_prompt
 ClientFactory = Callable[[], anthropic.Anthropic]
 
 _FENCE = "```"
+MAX_OUTPUT_TOKENS = 1024
 
 
 def clean_message(text: str) -> str:
@@ -54,8 +55,10 @@ def draft_message(
     try:
         response = client.messages.create(
             model=config.model,
-            max_tokens=1024,
+            max_tokens=MAX_OUTPUT_TOKENS,
             system=SYSTEM_PROMPT,
+            # Per attempt; the SDK still retries 429 and 5xx with backoff.
+            timeout=config.timeout,
             messages=[
                 {
                     "role": "user",
@@ -72,7 +75,13 @@ def draft_message(
             "Rate limited by the Anthropic API. Wait a moment and retry.",
             detail=str(error),
         ) from error
-    except (anthropic.APIConnectionError, anthropic.APITimeoutError) as error:
+    except anthropic.APITimeoutError as error:
+        raise ApiError(
+            f"The Anthropic API did not answer within {config.timeout:g} seconds. "
+            "Retry, or raise `timeout` in the config file.",
+            detail=str(error),
+        ) from error
+    except anthropic.APIConnectionError as error:
         raise ApiError(
             "Could not reach the Anthropic API. Check your connection and retry.",
             detail=str(error),
