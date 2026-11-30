@@ -69,15 +69,29 @@ to `~/.config`). A file that exists but fails to parse is a `ConfigError` (exit 
 path, not a crash. TOML is read with `tomllib` on 3.11+ and the `tomli` backport on 3.10,
 declared as a conditional dependency.
 
-## 8. Oversized diffs are summarized and truncated, never sent whole
+## 8. The diff is fitted to a budget file by file, never cut once from the top
 
-Only the staged diff, or its summary, plus any type and scope hints leave the machine. Above
-`max_diff_bytes` (100,000 by default) the payload becomes the `git diff --cached --stat`
-summary followed by the diff cut to that many bytes, and the user sees a `Warning:` line
-before drafting continues. The cut happens on the encoded bytes and is decoded with
-`errors="ignore"`, so a multi-byte character split at the boundary is dropped instead of
-raising. Binary files need no special handling: `git diff --cached` emits only a
-`Binary files ... differ` marker, which a test checks.
+Only the staged diff, or a reduced form of it, plus any type and scope hints leave the
+machine. `diffbudget.fit_diff` splits the diff into one section per file and works in two
+steps:
+
+- Lockfiles (`uv.lock`, `package-lock.json`, `go.sum`, ...) and generated or minified files
+  (`*.min.js`, `*_pb2.py`, any line over 1,000 bytes) are reduced to a one-line note with
+  their added and removed line counts whenever other files are staged too. Their hunks are
+  resolver or build output, cost the most tokens and say the least about intent. When they
+  are the only files staged (a dependency bump), they are sent like any other file.
+- If what is left is still over `max_diff_bytes` (100,000 by default), every file gets a fair
+  share of the budget: small files are kept whole and the large ones split what remains,
+  each cut at a line boundary with a `[... N more lines of this file not shown]` marker.
+
+Whenever anything is left out, the payload starts with a per-file summary (path, `+added
+-removed`, and what was omitted), so the model still knows every file that changed. The
+previous approach cut the whole diff to `max_diff_bytes` bytes, so one large file that
+sorted first (a lockfile, a fixture) pushed every later file, often the actual code change,
+out of the request. The user sees a `Warning:` line naming the files cut to fit, and a dim
+`Note:` (hidden by `--quiet`) naming the lockfiles and generated files left out. Binary
+files need no special handling: `git diff --cached` emits only a `Binary files ... differ`
+marker, which a test checks.
 
 ## 9. Two consoles, and no escape codes when color is off
 
