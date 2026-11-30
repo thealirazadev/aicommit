@@ -74,12 +74,13 @@ After the panel, prompt:
 ```
 
 - Accept the letters `a`/`e`/`r`/`q` and their full words (`accept`, `edit`, `regenerate`, `quit`), case-insensitive. Enter with no input defaults to `accept`.
+- `r` or `regenerate` may be followed by a note that steers the next draft, for example `r mention the cache fix` or `r shorter, no body`. The note keeps its case. Under the panel (unless `--quiet`) a dim tip line says so once.
 - An unrecognized answer re-prompts (does not crash, does not commit).
 
 Actions:
 - **accept** — write the current message to a temp file and run `git commit -F <tmpfile>`. On success, print a green confirmation with the short SHA (`Committed a1b2c3d`) and exit 0. On git failure, print the git error and exit 7.
 - **edit** — open the current message in `$EDITOR` (via `click.edit`, which falls back to a sensible default editor). If the edited text is non-empty, replace the draft and re-display the panel + prompt. If it is empty/blank, print `Commit message is empty; nothing committed.` and exit 1.
-- **regenerate** — call the API again (spinner), replace the draft with the new one, re-display the panel + prompt. A short optional nudge ("provide a different message") may be appended to the request.
+- **regenerate** — call the API again (spinner), replace the draft with the new one, re-display the panel + prompt. The request carries the drafts turned down so far (the last 3, each cut to 2,000 characters), with an instruction to write something noticeably different, and every note typed after `r` in this session (the last 5), so earlier steering is kept without retyping it. Verbose logs record only how many drafts and notes were sent, never their text.
 - **quit** — print `Aborted.` and exit 130. No commit.
 
 `--edit` combined with the flow: when `--edit` is passed, open the editor immediately after the first draft (before showing the prompt), then present the panel + prompt as usual. `--yes` skips the prompt entirely and commits the first draft (still honoring `--edit` if both are set: edit once, then commit).
