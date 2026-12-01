@@ -25,6 +25,8 @@ Running `aicommit` with staged changes drafts a Conventional Commit message, sho
 | `--quiet`         | `-q`  | flag   | off     | Suppress non-essential output (spinner text, hints). Errors still print.                 |
 | `--verbose`       | `-v`  | flag   | off     | Detailed, structured logs on stderr. Prints a friendly line too; still no raw traceback unless it is the logged detail. |
 | `--no-color`      |       | flag   | off     | Disable ANSI color. Also disabled automatically when `NO_COLOR` is set.                   |
+| `--allow-secrets` |       | flag   | off     | Let `--yes` commit even when added lines look like secrets (see below).                   |
+| `--no-redact`     |       | flag   | off     | Send the diff to the API without masking likely secrets. Findings are still reported.    |
 | `--version`       |       | flag   | -       | Print `aicommit <version>` and exit 0.                                                    |
 | `--help`          |       | flag   | -       | Print help and exit 0.                                                                    |
 
@@ -32,6 +34,7 @@ Notes:
 - `--dry-run` and `--yes` together is a usage error (exit 2): one prints, the other commits.
 - `--quiet` and `--verbose` together resolves to `--verbose` (more information wins); do not error.
 - Unknown flags produce click's usage error (exit 2).
+- Likely secrets on added lines stop a `--yes` run before the API is called: the error names each finding (kind and `file:line`, never the value) and the exit code is 9. `--allow-secrets` lifts the stop. Interactive and `--dry-run` runs only warn, since nothing is committed without the user seeing the warning first.
 
 ## Colored output
 
