@@ -12,11 +12,11 @@ from rich.text import Text
 
 from aicommit import __version__, git
 from aicommit.config import ENV_FILENAME, load_config, load_env_file
-from aicommit.errors import AicommitError, SecretsStagedError
+from aicommit.errors import AicommitError
 from aicommit.logging import configure_logging, log_event
 from aicommit.message import edit_message, present_message, prompt_choice
 from aicommit.model import draft_message
-from aicommit.redact import describe_findings, redact_secrets
+from aicommit.redact import redact_secrets
 
 _console = Console(stderr=True)
 _stdout = Console()
@@ -169,11 +169,8 @@ def main(
         # Scan the whole staged diff, before any size budget cuts it, so a
         # secret past the cut is still found and still blocks --yes.
         redacted = redact_secrets(diff)
-        if yes_ and redacted.added and not allow_secrets:
-            log_event(logger, "secrets_blocked", count=len(redacted.added))
-            raise SecretsStagedError(
-                len(redacted.added), describe_findings(redacted.added)
-            )
+        if yes_ and not allow_secrets:
+            redacted.refuse_added()
         if not no_redact:
             # Masked once here, so the first draft and every regeneration
             # send the same masked text.

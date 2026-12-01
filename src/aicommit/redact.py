@@ -17,6 +17,8 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from aicommit.errors import SecretsStagedError
+
 _FILE_HEADER = "diff --git "
 _HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
@@ -116,6 +118,11 @@ class RedactedDiff:
     def added(self) -> tuple[Finding, ...]:
         """Findings on added lines: what committing this diff would record."""
         return tuple(finding for finding in self.findings if finding.added)
+
+    def refuse_added(self) -> None:
+        """Raise `SecretsStagedError` if committing would record a finding."""
+        if self.added:
+            raise SecretsStagedError(len(self.added), describe_findings(self.added))
 
     def warning(self, limit: int = 3, *, masked: bool = True) -> str:
         """One line for the user; names kinds and locations, never values.
