@@ -11,7 +11,7 @@ import click
 from rich.console import Console
 from rich.text import Text
 
-from aicommit import __version__, git
+from aicommit import __version__, diffbudget, git
 from aicommit.config import ENV_FILENAME, load_config, load_env_file
 from aicommit.conventional import is_valid_scope, is_valid_type
 from aicommit.errors import AicommitError
@@ -193,13 +193,13 @@ def main(
             load_env_file(root / ENV_FILENAME)
         config = load_config(model=model, commit_type=commit_type, scope=scope)
         diff = git.require_staged_diff()
-        diff, was_summarized = git.build_diff_payload(diff, config.max_diff_bytes)
-        if was_summarized:
-            _console.print(
-                "Warning: Diff is large; sending a summary. "
-                "Use a smaller staged change for detail.",
-                style="yellow",
-            )
+        payload = diffbudget.fit_diff(diff, config.max_diff_bytes)
+        diff = payload.text
+        # markup=False: a path such as "docs/[draft].md" is not a rich style tag.
+        if payload.over_budget:
+            _console.print(payload.warning(), style="yellow", markup=False)
+        if payload.collapsed and not quiet:
+            _console.print(payload.note(), style="dim", markup=False)
         message = _draft_and_log(
             logger,
             diff,

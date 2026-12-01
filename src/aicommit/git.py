@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from aicommit.diffbudget import fit_diff
 from aicommit.errors import GitCommitError, NoStagedChangesError, NotAGitRepoError
 
 
@@ -67,16 +68,14 @@ def read_staged_diffstat() -> str:
 
 
 def build_diff_payload(diff: str, max_diff_bytes: int) -> tuple[str, bool]:
-    """Return the text to send to the model, and whether it was summarized.
+    """Return the text to send to the model, and whether it was reduced.
 
-    If `diff` fits within `max_diff_bytes`, it is returned unchanged. Above
-    the cap, return the diffstat summary plus a byte-truncated diff instead.
+    A thin wrapper over `diffbudget.fit_diff`, which collapses lockfiles and
+    generated files and shares `max_diff_bytes` fairly between the other files.
+    Use `fit_diff` directly to learn which files were left out.
     """
-    encoded = diff.encode()
-    if len(encoded) <= max_diff_bytes:
-        return diff, False
-    truncated = encoded[:max_diff_bytes].decode(errors="ignore")
-    return f"{read_staged_diffstat()}\n{truncated}", True
+    payload = fit_diff(diff, max_diff_bytes)
+    return payload.text, payload.reduced
 
 
 def require_staged_diff() -> str:

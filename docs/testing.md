@@ -10,6 +10,7 @@ The automated suite is `pytest` and never touches the network:
 Test modules:
 
 - `test_git.py`: repo detection, staged-diff reading (empty vs non-empty), the diffstat, oversized-diff summarizing, binary files not being inlined, commit creation with the exact message, and git-failure handling. Uses a real temp repo via a fixture.
+- `test_diffbudget.py`: splitting a diff into files (paths for deleted, binary, renamed and quoted files; line counts), lockfile and generated-file detection, collapsing them only next to other changes, fair per-file truncation on line boundaries, the summary header, and the CLI's warning and note.
 - `test_prompt.py`: the prompt builder includes the diff and honors `--type`/`--scope`; the system prompt forbids attribution.
 - `test_model.py`: `draft_message` with a fake Anthropic client: returns text on success, strips a wrapping code fence, rejects an empty draft, and sends the configured model, diff and constraints; maps `AuthenticationError`/`PermissionDeniedError` and a missing key to `AuthError` (exit 5), `RateLimitError`/`APIConnectionError`/`APITimeoutError`/`APIStatusError(>=500)` to `ApiError` (exit 6), and re-raises other status errors.
 - `test_config.py`: precedence (default < file < env < flag), local file over the XDG file, a malformed or wrongly typed config file raising a friendly error, and the `.env` loader (allowed keys only, never overriding the environment).

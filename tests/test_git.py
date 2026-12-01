@@ -49,8 +49,10 @@ def test_read_staged_diff_does_not_inline_binary_content(temp_git_repo) -> None:
 
 
 def test_build_diff_payload_summarizes_oversized_diff(temp_git_repo) -> None:
+    (temp_git_repo / "example.txt").write_text("x" * 60 + "\n" + "y\n" * 400)
+    subprocess.run(["git", "add", "example.txt"], cwd=temp_git_repo, check=True)
     diff = git.read_staged_diff()
-    payload, was_summarized = git.build_diff_payload(diff, max_diff_bytes=5)
+    payload, was_summarized = git.build_diff_payload(diff, max_diff_bytes=500)
     assert was_summarized is True
     assert "example.txt" in payload
     assert len(payload.encode()) < len(diff.encode())
