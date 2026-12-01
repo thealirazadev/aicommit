@@ -13,7 +13,6 @@ from click.testing import CliRunner
 
 from aicommit.cli import main
 from aicommit.config import Config
-from aicommit.model import draft_message
 from aicommit.redact import Finding, redact_secrets
 
 AWS_KEY_ID = "AKIA" + "Q7ZXR4PLM2NB8VWT"
@@ -105,7 +104,7 @@ def test_private_key_block_is_masked_from_begin_to_end() -> None:
         [f"+{begin}", "+MIIEowIBAAKCAQEAx4body", "+moreKeyMaterial==", f"+{end}"],
     ) + _diff("README.md", ["+Deploy notes"])
     result = redact_secrets(diff)
-    assert result.findings == (Finding("deploy/id_rsa", 1, "private-key"),)
+    assert result.findings == (Finding("deploy/id_rsa", 1, "private-key", True),)
     assert "MIIEow" not in result.text and "moreKeyMaterial" not in result.text
     assert result.text.count("[REDACTED:private-key]") == 4
     assert "+Deploy notes" in result.text
@@ -135,8 +134,9 @@ def test_context_and_removed_lines_are_scanned_with_locations() -> None:
     assert result.findings == (
         Finding("app.env", 10, "github-token"),
         Finding("app.env", None, "aws-access-key-id"),
-        Finding("app.env", 13, "slack-token"),
+        Finding("app.env", 13, "slack-token", added=True),
     )
+    assert result.added == (Finding("app.env", 13, "slack-token", added=True),)
     assert GITHUB_PAT not in result.text and AWS_KEY_ID not in result.text
     assert "\\ No newline at end of file\n" in result.text
 
@@ -184,25 +184,133 @@ def test_warning_names_kinds_and_places_but_not_values() -> None:
     assert "1 likely secret " in single
 
 
-def test_draft_message_never_sends_the_secret(fake_anthropic_client) -> None:
-    diff = _diff("settings.py", [f'+AWS_ACCESS_KEY_ID = "{AWS_KEY_ID}"'])
-    draft_message(diff, Config(), client_factory=lambda: fake_anthropic_client)
-    sent = str(fake_anthropic_client.calls[0]["messages"])
-    assert AWS_KEY_ID not in sent
-    assert "[REDACTED:aws-access-key-id]" in sent
+def _stage(repo, name: str, content: str) -> None:
+    (repo / name).write_text(content)
+    subprocess.run(["git", "add", name], cwd=repo, check=True)
 
 
-def test_cli_warns_and_still_commits(temp_git_repo, monkeypatch) -> None:
-    (temp_git_repo / ".env").write_text(f"GITHUB_TOKEN={GITHUB_PAT}\n")
-    subprocess.run(["git", "add", ".env"], cwd=temp_git_repo, check=True)
-    monkeypatch.setattr("aicommit.cli.draft_message", lambda diff, config: "chore: x")
-    result = CliRunner().invoke(main, ["--yes", "--no-color"])
+def _commit_all(repo) -> None:
+    subprocess.run(["git", "commit", "-q", "-m", "chore: base"], cwd=repo, check=True)
+
+
+def _record_drafts(monkeypatch) -> list[str]:
+    sent: list[str] = []
+
+    def fake_draft(diff, config):
+        sent.append(diff)
+        return "chore: x"
+
+    monkeypatch.setattr("aicommit.cli.draft_message", fake_draft)
+    return sent
+
+
+def _head_count(repo) -> int:
+    result = subprocess.run(
+        ["git", "rev-list", "--count", "--all"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    return int(result.stdout.strip() or 0)
+
+
+def test_cli_never_sends_the_secret_to_any_draft(temp_git_repo, monkeypatch) -> None:
+    _stage(temp_git_repo, "settings.py", f'AWS_ACCESS_KEY_ID = "{AWS_KEY_ID}"\n')
+    sent = _record_drafts(monkeypatch)
+    result = CliRunner().invoke(main, ["--no-color"], input="r\na\n")
+    assert result.exit_code == 0, result.output
+    assert len(sent) == 2
+    for diff in sent:
+        assert AWS_KEY_ID not in diff
+        assert "[REDACTED:aws-access-key-id]" in diff
+
+
+def test_cli_interactive_warns_and_still_commits(temp_git_repo, monkeypatch) -> None:
+    _stage(temp_git_repo, ".env", f"GITHUB_TOKEN={GITHUB_PAT}\n")
+    _record_drafts(monkeypatch)
+    result = CliRunner().invoke(main, ["--no-color"], input="a\n")
     assert result.exit_code == 0, result.output
     output = " ".join(result.output.split())
     assert "Warning: Masked 1 likely secret" in output
     assert "github-token in .env:1" in output
     assert GITHUB_PAT not in result.output
     assert "Committed" in result.output
+
+
+def test_cli_yes_refuses_an_added_secret_before_drafting(
+    temp_git_repo, monkeypatch
+) -> None:
+    _stage(temp_git_repo, ".env", f"GITHUB_TOKEN={GITHUB_PAT}\n")
+    sent = _record_drafts(monkeypatch)
+    result = CliRunner().invoke(main, ["--yes", "--no-color"])
+    assert result.exit_code == 9, result.output
+    output = " ".join(result.output.split())
+    assert "Error: Refusing to commit with --yes: 1 likely secret" in output
+    assert "github-token in .env:1" in output
+    assert "--allow-secrets" in output
+    assert GITHUB_PAT not in result.output
+    assert sent == []
+    assert _head_count(temp_git_repo) == 0
+
+
+def test_cli_yes_with_allow_secrets_commits(temp_git_repo, monkeypatch) -> None:
+    _stage(temp_git_repo, ".env", f"GITHUB_TOKEN={GITHUB_PAT}\n")
+    sent = _record_drafts(monkeypatch)
+    result = CliRunner().invoke(main, ["--yes", "--allow-secrets", "--no-color"])
+    assert result.exit_code == 0, result.output
+    assert "Warning: Masked 1 likely secret" in " ".join(result.output.split())
+    assert "Committed" in result.output
+    assert GITHUB_PAT not in sent[0]
+
+
+def test_cli_yes_is_not_blocked_by_secrets_outside_added_lines(
+    temp_git_repo, monkeypatch
+) -> None:
+    # The token is already committed; this change only edits a line next to it
+    # and removes another, so committing records no new secret.
+    _stage(temp_git_repo, "app.env", f"TOKEN={GITHUB_PAT}\nOLD={SLACK_TOKEN}\nA=1\n")
+    _commit_all(temp_git_repo)
+    _stage(temp_git_repo, "app.env", f"TOKEN={GITHUB_PAT}\nA=2\n")
+    sent = _record_drafts(monkeypatch)
+    result = CliRunner().invoke(main, ["--yes", "--no-color"])
+    assert result.exit_code == 0, result.output
+    assert "Warning: Masked 2 likely secrets" in " ".join(result.output.split())
+    assert "Committed" in result.output
+    assert GITHUB_PAT not in sent[0] and SLACK_TOKEN not in sent[0]
+
+
+def test_cli_yes_blocks_a_secret_past_the_size_budget(
+    temp_git_repo, monkeypatch
+) -> None:
+    _stage(temp_git_repo, "big.txt", "filler line\n" * 5000)
+    _stage(temp_git_repo, "zz.env", f"GITHUB_TOKEN={GITHUB_PAT}\n")
+    monkeypatch.setattr(
+        "aicommit.cli.load_config", lambda **kwargs: Config(max_diff_bytes=2000)
+    )
+    sent = _record_drafts(monkeypatch)
+    result = CliRunner().invoke(main, ["--yes", "--no-color"])
+    assert result.exit_code == 9, result.output
+    assert "github-token in zz.env:1" in " ".join(result.output.split())
+    assert sent == []
+
+
+def test_cli_no_redact_sends_the_diff_as_staged(temp_git_repo, monkeypatch) -> None:
+    _stage(temp_git_repo, ".env", f"GITHUB_TOKEN={GITHUB_PAT}\n")
+    sent = _record_drafts(monkeypatch)
+    result = CliRunner().invoke(main, ["--dry-run", "--no-redact", "--no-color"])
+    assert result.exit_code == 0, result.output
+    assert GITHUB_PAT in sent[0]
+    output = " ".join(result.output.split())
+    assert "Warning: Sent the diff with 1 likely secret unmasked" in output
+    assert GITHUB_PAT not in result.output
+
+
+def test_cli_no_redact_still_blocks_yes(temp_git_repo, monkeypatch) -> None:
+    _stage(temp_git_repo, ".env", f"GITHUB_TOKEN={GITHUB_PAT}\n")
+    sent = _record_drafts(monkeypatch)
+    result = CliRunner().invoke(main, ["--yes", "--no-redact", "--no-color"])
+    assert result.exit_code == 9, result.output
+    assert sent == []
 
 
 def test_cli_is_silent_without_secrets(temp_git_repo, monkeypatch) -> None:

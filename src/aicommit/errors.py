@@ -61,6 +61,19 @@ class GitCommitError(AicommitError):
         )
 
 
+class SecretsStagedError(AicommitError):
+    """Raised when `--yes` would commit added lines that look like secrets."""
+
+    def __init__(self, count: int, described: str) -> None:
+        noun = "secret" if count == 1 else "secrets"
+        super().__init__(
+            f"Refusing to commit with --yes: {count} likely {noun} in added "
+            f"lines: {described}. Unstage or remove them, or pass "
+            "--allow-secrets if they are safe to commit.",
+            exit_code=9,
+        )
+
+
 class EmptyMessageError(AicommitError):
     """Raised when an edited commit message is blank after editing."""
 

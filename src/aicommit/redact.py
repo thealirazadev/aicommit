@@ -91,12 +91,15 @@ class Finding:
     """A likely secret: the file, its line in the staged version, and its kind.
 
     `line` is `None` for a removed line, which has no place in the new file.
-    The secret itself is never stored.
+    `added` is true only for a `+` line, the one kind of line a commit would
+    newly write into history; context lines are already committed and removed
+    lines go away. The secret itself is never stored.
     """
 
     path: str
     line: int | None
     kind: str
+    added: bool = False
 
     def location(self) -> str:
         return f"{self.path}:{self.line}" if self.line is not None else self.path
@@ -109,22 +112,39 @@ class RedactedDiff:
     text: str
     findings: tuple[Finding, ...] = ()
 
-    def warning(self, limit: int = 3) -> str:
-        """One line for the user; names kinds and locations, never values."""
-        shown = ", ".join(
-            f"{finding.kind} in {finding.location()}"
-            for finding in self.findings[:limit]
-        )
-        more = len(self.findings) - limit
-        if more > 0:
-            shown += f" and {more} more"
+    @property
+    def added(self) -> tuple[Finding, ...]:
+        """Findings on added lines: what committing this diff would record."""
+        return tuple(finding for finding in self.findings if finding.added)
+
+    def warning(self, limit: int = 3, *, masked: bool = True) -> str:
+        """One line for the user; names kinds and locations, never values.
+
+        `masked=False` words it for a run that sent the diff unmasked.
+        """
         count = len(self.findings)
         noun = "secret" if count == 1 else "secrets"
-        return (
-            f"Warning: Masked {count} likely {noun} before sending the diff: "
-            f"{shown}. The staged files are unchanged; unstage anything that "
-            "should not be committed."
+        lead = (
+            f"Masked {count} likely {noun} before sending the diff"
+            if masked
+            else f"Sent the diff with {count} likely {noun} unmasked"
         )
+        return (
+            f"Warning: {lead}: {describe_findings(self.findings, limit)}. The "
+            "staged files are unchanged; unstage anything that should not be "
+            "committed."
+        )
+
+
+def describe_findings(findings: tuple[Finding, ...], limit: int = 3) -> str:
+    """`kind in path:line` for the first `limit` findings, then a count."""
+    shown = ", ".join(
+        f"{finding.kind} in {finding.location()}" for finding in findings[:limit]
+    )
+    more = len(findings) - limit
+    if more > 0:
+        shown += f" and {more} more"
+    return shown
 
 
 def _mask(kind: str) -> str:
@@ -211,12 +231,12 @@ def redact_secrets(diff: str) -> RedactedDiff:
             continue
         begin = _KEY_BEGIN.search(content)
         if begin:
-            findings.append(Finding(path, number, "private-key"))
+            findings.append(Finding(path, number, "private-key", prefix == "+"))
             end = _KEY_END.search(content, begin.end())
             tail = content[end.end() :] if end else ""
             in_key = end is None
             content = content[: begin.start()] + _mask("private-key") + tail
         content, kinds = _redact_content(content)
-        findings.extend(Finding(path, number, kind) for kind in kinds)
+        findings.extend(Finding(path, number, kind, prefix == "+") for kind in kinds)
         out.append(raw if content == line[1:] else prefix + content + ending)
     return RedactedDiff("".join(out), tuple(findings))

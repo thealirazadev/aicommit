@@ -12,11 +12,11 @@ from rich.text import Text
 
 from aicommit import __version__, git
 from aicommit.config import ENV_FILENAME, load_config, load_env_file
-from aicommit.errors import AicommitError
+from aicommit.errors import AicommitError, SecretsStagedError
 from aicommit.logging import configure_logging, log_event
 from aicommit.message import edit_message, present_message, prompt_choice
 from aicommit.model import draft_message
-from aicommit.redact import redact_secrets
+from aicommit.redact import describe_findings, redact_secrets
 
 _console = Console(stderr=True)
 _stdout = Console()
@@ -118,6 +118,20 @@ def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: 
     default=False,
     help="Disable ANSI color. Also disabled when NO_COLOR is set.",
 )
+@click.option(
+    "--allow-secrets",
+    "allow_secrets",
+    is_flag=True,
+    default=False,
+    help="Let --yes commit even when added lines look like secrets.",
+)
+@click.option(
+    "--no-redact",
+    "no_redact",
+    is_flag=True,
+    default=False,
+    help="Send the diff without masking likely secrets.",
+)
 @click.version_option(
     version=__version__, prog_name="aicommit", message="%(prog)s %(version)s"
 )
@@ -131,6 +145,8 @@ def main(
     quiet: bool,
     verbose: bool,
     no_color: bool,
+    allow_secrets: bool,
+    no_redact: bool,
 ) -> None:
     """Draft a Conventional Commit message from the staged git diff."""
     if dry_run and yes_:
@@ -150,6 +166,28 @@ def main(
             load_env_file(root / ENV_FILENAME)
         config = load_config(model=model, commit_type=commit_type, scope=scope)
         diff = git.require_staged_diff()
+        # Scan the whole staged diff, before any size budget cuts it, so a
+        # secret past the cut is still found and still blocks --yes.
+        redacted = redact_secrets(diff)
+        if yes_ and redacted.added and not allow_secrets:
+            log_event(logger, "secrets_blocked", count=len(redacted.added))
+            raise SecretsStagedError(
+                len(redacted.added), describe_findings(redacted.added)
+            )
+        if not no_redact:
+            # Masked once here, so the first draft and every regeneration
+            # send the same masked text.
+            diff = redacted.text
+        if redacted.findings:
+            log_event(
+                logger,
+                "secrets_found",
+                count=len(redacted.findings),
+                masked=not no_redact,
+            )
+            _console.print(
+                redacted.warning(masked=not no_redact), style="yellow", markup=False
+            )
         diff, was_summarized = git.build_diff_payload(diff, config.max_diff_bytes)
         if was_summarized:
             _console.print(
@@ -165,12 +203,6 @@ def main(
             event="draft",
             text="Drafting commit message...",
         )
-        # Shown before anything is committed: the masked values never reached
-        # the API, but added lines that hold them are still staged.
-        redacted = redact_secrets(diff)
-        if redacted.findings:
-            log_event(logger, "secrets_masked", count=len(redacted.findings))
-            _console.print(redacted.warning(), style="yellow", markup=False)
         if dry_run:
             # Text, not str: rich would read "[x]" in a message as a markup tag.
             _stdout.print(Text(message))
