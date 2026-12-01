@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 import time
+from collections.abc import Sequence
 
 import click
 from rich.console import Console
@@ -15,7 +16,12 @@ from aicommit.config import ENV_FILENAME, load_config, load_env_file
 from aicommit.conventional import is_valid_scope, is_valid_type
 from aicommit.errors import AicommitError
 from aicommit.logging import configure_logging, log_event
-from aicommit.message import edit_message, present_message, prompt_choice
+from aicommit.message import (
+    REGENERATE_TIP,
+    edit_message,
+    present_message,
+    prompt_action,
+)
 from aicommit.model import draft_message
 
 _console = Console(stderr=True)
@@ -33,11 +39,32 @@ def _drafting_status(text: str, *, quiet: bool):
     return _stdout.status(text)
 
 
-def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: str):
-    """Draft a message under the spinner, logging timing and size."""
+def _draft_and_log(
+    logger,
+    diff: str,
+    config,
+    *,
+    quiet: bool,
+    event: str,
+    text: str,
+    previous_drafts: Sequence[str] = (),
+    guidance: Sequence[str] = (),
+):
+    """Draft a message under the spinner, logging timing and size.
+
+    Only counts of earlier drafts and guidance notes are logged, never their text.
+    """
+    # A first draft is a plain request; only a regenerate carries history. The
+    # lists are snapshotted because the caller keeps appending to them.
+    history = {}
+    if previous_drafts or guidance:
+        history = {
+            "previous_drafts": tuple(previous_drafts),
+            "guidance": tuple(guidance),
+        }
     started = time.perf_counter()
     with _drafting_status(text, quiet=quiet):
-        message = draft_message(diff, config)
+        message = draft_message(diff, config, **history)
     duration_ms = round((time.perf_counter() - started) * 1000)
     log_event(
         logger,
@@ -45,6 +72,8 @@ def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: 
         model=config.model,
         diff_bytes=len(diff.encode()),
         duration_ms=duration_ms,
+        previous_drafts=len(previous_drafts),
+        guidance_notes=len(guidance),
     )
     return message
 
@@ -190,9 +219,13 @@ def main(
             _stdout.print(f"Committed {sha}", style="green")
             _exit(0)
         present_message(_stdout, message)
+        if not quiet:
+            _console.print(REGENERATE_TIP, style="dim")
+        rejected: list[str] = []
+        guidance: list[str] = []
         while True:
-            choice = prompt_choice(_stdout)
-            log_event(logger, "choice", value=choice)
+            choice, note = prompt_action(_stdout)
+            log_event(logger, "choice", value=choice, note=note is not None)
             if choice == "q":
                 _console.print("Aborted.", style="red")
                 _exit(130)
@@ -201,6 +234,11 @@ def main(
                 present_message(_stdout, message)
                 continue
             if choice == "r":
+                # Notes accumulate, so a later regenerate keeps earlier steering
+                # without the user typing it again.
+                rejected.append(message)
+                if note:
+                    guidance.append(note)
                 message = _draft_and_log(
                     logger,
                     diff,
@@ -208,6 +246,8 @@ def main(
                     quiet=quiet,
                     event="regenerate",
                     text="Regenerating...",
+                    previous_drafts=rejected,
+                    guidance=guidance,
                 )
                 present_message(_stdout, message)
                 continue

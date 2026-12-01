@@ -107,7 +107,8 @@ Notes for the implementer:
 - Construct the client with no arguments so it resolves `ANTHROPIC_API_KEY` from the environment. Do not pass the key around in code or log it.
 - `max_tokens=1024` is deliberate: output is a short commit message, so non-streaming has no timeout risk (the SDK only requires streaming for very large `max_tokens`).
 - Catch `anthropic.AuthenticationError` and `anthropic.PermissionDeniedError` and raise the app's auth error (exit 5). Catch `anthropic.RateLimitError`, `anthropic.APIConnectionError`, `anthropic.APITimeoutError`, and `anthropic.APIStatusError` (>=500) and raise the app's API error (exit 6). Catch most-specific first.
-- Regenerate makes another `messages.create` call; optionally append a short "give me a different message" nudge to the user content.
+- Regenerate makes another `messages.create` call. Its user content adds the turned-down drafts (asking for a different message) and any notes the user typed after `r`; both lists are capped so a long session cannot grow the request without bound.
+- The diff and earlier drafts are wrapped in `<diff>` / `<rejected_draft>` tags, and the system prompt says text inside them is data, never instructions. A closing tag inside the content is defused, so a diff cannot end its own block early and smuggle in instructions.
 
 ## Data model (config only)
 

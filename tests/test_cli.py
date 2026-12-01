@@ -153,17 +153,20 @@ def test_edit_empty_save_exits_1_no_commit(temp_git_repo, monkeypatch) -> None:
 
 def test_regenerate_makes_second_api_call(temp_git_repo, monkeypatch) -> None:
     drafts = iter(["fix(cli): first draft", "feat(cli): second draft"])
-    calls: list[str] = []
+    calls: list[dict] = []
 
-    def _draft(diff, config):
-        calls.append(diff)
+    def _draft(diff, config, **history):
+        calls.append(history)
         return next(drafts)
 
     monkeypatch.setattr("aicommit.cli.draft_message", _draft)
     runner = CliRunner()
     result = runner.invoke(main, [], input="r\na\n")
     assert result.exit_code == 0
-    assert len(calls) == 2
+    assert calls == [
+        {},
+        {"previous_drafts": ("fix(cli): first draft",), "guidance": ()},
+    ]
     subject = _commit_log(temp_git_repo).strip()
     assert subject == "feat(cli): second draft"
 
@@ -222,7 +225,7 @@ def test_spinner_shown_on_tty_for_draft_and_regenerate(
 ) -> None:
     monkeypatch.setattr(
         "aicommit.cli.draft_message",
-        lambda diff, config: "fix(cli): handle empty diff",
+        lambda diff, config, **history: "fix(cli): handle empty diff",
     )
     monkeypatch.setattr(cli._stdout, "_force_terminal", True)
     texts: list[str] = []
@@ -462,3 +465,48 @@ def test_api_key_is_loaded_from_repo_root_dotenv(temp_git_repo, monkeypatch) -> 
     result = CliRunner().invoke(main, ["--dry-run"])
     assert result.exit_code == 0
     assert seen["key"] == "sk-ant-from-dotenv"
+
+
+def test_regenerate_note_steers_and_accumulates(temp_git_repo, monkeypatch) -> None:
+    drafts = iter(["fix: one", "fix: two", "fix: three"])
+    calls: list[dict] = []
+
+    def _draft(diff, config, **history):
+        calls.append(history)
+        return next(drafts)
+
+    monkeypatch.setattr("aicommit.cli.draft_message", _draft)
+    result = CliRunner().invoke(
+        main,
+        ["--verbose"],
+        input="r Mention the Cache fix\nregenerate\na\n",
+        env={"ANTHROPIC_API_KEY": "sk-test"},
+    )
+    assert result.exit_code == 0, result.output
+    assert calls[1] == {
+        "previous_drafts": ("fix: one",),
+        "guidance": ("Mention the Cache fix",),
+    }
+    # A later plain regenerate keeps the earlier note and every turned-down draft.
+    assert calls[2] == {
+        "previous_drafts": ("fix: one", "fix: two"),
+        "guidance": ("Mention the Cache fix",),
+    }
+    assert _commit_log(temp_git_repo).strip() == "fix: three"
+    # Verbose logs carry counts only, never the note itself.
+    assert "guidance_notes=1" in result.output
+    log_lines = [line for line in result.output.splitlines() if "event=" in line]
+    assert log_lines
+    assert not any("Cache" in line for line in log_lines)
+    assert "event=choice value=r note=True" in result.output
+
+
+def test_regenerate_tip_shown_unless_quiet(temp_git_repo, monkeypatch) -> None:
+    monkeypatch.setattr(
+        "aicommit.cli.draft_message", lambda diff, config: "fix: handle it"
+    )
+    runner = CliRunner()
+    shown = runner.invoke(main, [], input="q\n")
+    hidden = runner.invoke(main, ["--quiet"], input="q\n")
+    assert "Tip: type r followed by a note" in shown.output
+    assert "Tip:" not in hidden.output

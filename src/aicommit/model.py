@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import anthropic
 
@@ -40,9 +40,14 @@ def draft_message(
     diff: str,
     config: Config,
     *,
+    previous_drafts: Sequence[str] = (),
+    guidance: Sequence[str] = (),
     client_factory: ClientFactory = anthropic.Anthropic,
 ) -> str:
     """Call the Claude API and return the drafted commit message text.
+
+    `previous_drafts` and `guidance` are used when regenerating: the drafts
+    the user turned down and the notes they typed to steer the next one.
 
     Maps SDK errors to the app's typed errors: auth failures -> `AuthError`
     (exit 5), network/rate-limit/server failures -> `ApiError` (exit 6).
@@ -61,7 +66,11 @@ def draft_message(
                 {
                     "role": "user",
                     "content": build_prompt(
-                        diff, commit_type=config.commit_type, scope=config.scope
+                        diff,
+                        commit_type=config.commit_type,
+                        scope=config.scope,
+                        previous_drafts=previous_drafts,
+                        guidance=guidance,
                     ),
                 }
             ],

@@ -40,24 +40,56 @@ def edit_message(message: str) -> str:
     return edited
 
 
-def prompt_choice(console: Console, *, stream: IO[str] | None = None) -> str:
-    """Prompt for accept/edit/regenerate/quit; accepts letters or words.
+REGENERATE_TIP = (
+    "Tip: type r followed by a note to steer the next draft, "
+    "e.g. r mention the cache fix"
+)
 
-    Case-insensitive. Blank input defaults to accept ("a"). Invalid input
+
+def parse_action(raw: str) -> tuple[str, str | None] | None:
+    """Parse one answer to the choice prompt into `(letter, note)`.
+
+    Letters and full words are accepted case-insensitively and blank input means
+    accept. Regenerate may be followed by a free-text note (`r shorter`,
+    `regenerate mention the cache`) that steers the next draft; the note keeps
+    its original case. Returns None for anything else.
+    """
+    text = raw.strip()
+    if not text:
+        return "a", None
+    head, _, rest = text.partition(" ")
+    head = head.lower()
+    letter = head if head in _WORDS else None
+    for key, word in _WORDS.items():
+        if head == word:
+            letter = key
+    if letter is None:
+        return None
+    note = rest.strip() or None
+    if note is not None and letter != "r":
+        return None
+    return letter, note
+
+
+def prompt_action(
+    console: Console, *, stream: IO[str] | None = None
+) -> tuple[str, str | None]:
+    """Prompt for accept/edit/regenerate/quit and return `(letter, note)`.
+
+    `note` is the text typed after `r`/`regenerate`, or None. Invalid input
     re-prompts instead of raising.
     """
     while True:
-        raw = (
-            # Escaped: rich would read "[a]" as a style tag and drop the letter.
-            console.input(PROMPT, stream=stream)
-            .strip()
-            .lower()
+        # Escaped: rich would read "[a]" as a style tag and drop the letter.
+        action = parse_action(console.input(PROMPT, stream=stream))
+        if action is not None:
+            return action
+        console.print(
+            "Please enter a, e, r (optionally followed by a note), or q.",
+            style="yellow",
         )
-        if raw == "":
-            return "a"
-        if raw in _WORDS:
-            return raw
-        for letter, word in _WORDS.items():
-            if raw == word:
-                return letter
-        console.print("Please enter a, e, r, or q.", style="yellow")
+
+
+def prompt_choice(console: Console, *, stream: IO[str] | None = None) -> str:
+    """Prompt for accept/edit/regenerate/quit and return just the letter."""
+    return prompt_action(console, stream=stream)[0]

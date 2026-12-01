@@ -192,3 +192,18 @@ def test_draft_message_empty_output_raises_api_error() -> None:
     with pytest.raises(ApiError) as excinfo:
         draft_message("diff --git a/f b/f\n", Config(), client_factory=lambda: client)
     assert excinfo.value.exit_code == 6
+
+
+def test_draft_message_sends_previous_drafts_and_guidance(
+    fake_anthropic_client,
+) -> None:
+    draft_message(
+        "diff --git a/f b/f\n",
+        Config(),
+        previous_drafts=("fix: first try",),
+        guidance=("mention the cache",),
+        client_factory=lambda: fake_anthropic_client,
+    )
+    sent = fake_anthropic_client.calls[0]["messages"][0]["content"]
+    assert "fix: first try" in sent
+    assert "mention the cache" in sent
