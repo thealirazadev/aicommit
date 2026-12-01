@@ -23,6 +23,7 @@ from aicommit.message import (
     prompt_action,
 )
 from aicommit.model import draft_message
+from aicommit.redact import redact_secrets
 
 _console = Console(stderr=True)
 _stdout = Console()
@@ -208,6 +209,12 @@ def main(
             event="draft",
             text="Drafting commit message...",
         )
+        # Shown before anything is committed: the masked values never reached
+        # the API, but added lines that hold them are still staged.
+        redacted = redact_secrets(diff)
+        if redacted.findings:
+            log_event(logger, "secrets_masked", count=len(redacted.findings))
+            _console.print(redacted.warning(), style="yellow", markup=False)
         if dry_run:
             # Text, not str: rich would read "[x]" in a message as a markup tag.
             _stdout.print(Text(message))
