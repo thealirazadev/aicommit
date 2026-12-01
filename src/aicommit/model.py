@@ -13,7 +13,6 @@ from aicommit.conventional import normalize_message
 from aicommit.errors import ApiError, AuthError
 from aicommit.logging import LOGGER_NAME, log_event
 from aicommit.prompt import SYSTEM_PROMPT, build_prompt
-from aicommit.redact import redact_secrets
 
 ClientFactory = Callable[[], anthropic.Anthropic]
 
@@ -85,9 +84,6 @@ def draft_message(
     ):
         raise AuthError(detail="ANTHROPIC_API_KEY is not set")
     client = client_factory()
-    # Likely secrets are masked here, at the one place the diff leaves the
-    # machine, so every request (first draft and regenerations) is covered.
-    diff = redact_secrets(diff).text
     try:
         response = client.messages.create(
             model=config.model,
