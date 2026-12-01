@@ -149,7 +149,11 @@ def main(
             load_env_file(root / ENV_FILENAME)
         config = load_config(model=model, commit_type=commit_type, scope=scope)
         diff = git.require_staged_diff()
-        payload = diffbudget.fit_diff(diff, config.max_diff_bytes)
+        payload = diffbudget.fit_diff(
+            diff,
+            config.max_diff_bytes,
+            generated=lambda paths: git.generated_attributes(paths, root),
+        )
         diff = payload.text
         # markup=False: a path such as "docs/[draft].md" is not a rich style tag.
         if payload.over_budget:
