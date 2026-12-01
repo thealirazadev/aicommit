@@ -4,7 +4,12 @@ import os
 
 import pytest
 
-from aicommit.config import DEFAULT_MODEL, load_config, load_env_file
+from aicommit.config import (
+    DEFAULT_MODEL,
+    DEFAULT_TIMEOUT_SECONDS,
+    load_config,
+    load_env_file,
+)
 from aicommit.errors import ConfigError
 
 
@@ -85,6 +90,16 @@ def test_config_file_sets_max_diff_bytes(tmp_path) -> None:
     assert config.max_diff_bytes == 5000
 
 
+def test_timeout_defaults_to_one_minute() -> None:
+    assert load_config().timeout == DEFAULT_TIMEOUT_SECONDS == 60.0
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("15", 15.0), ("2.5", 2.5)])
+def test_config_file_sets_timeout(tmp_path, raw: str, expected: float) -> None:
+    (tmp_path / ".aicommit.toml").write_text(f"timeout = {raw}\n")
+    assert load_config().timeout == expected
+
+
 def test_xdg_config_file_used_when_no_local_file(tmp_path, monkeypatch) -> None:
     xdg_dir = tmp_path / "xdg" / "aicommit"
     xdg_dir.mkdir(parents=True)
@@ -116,6 +131,10 @@ def test_malformed_config_file_raises_config_error(tmp_path) -> None:
         ("max_diff_bytes = true\n", "max_diff_bytes"),
         ("model = 5\n", "model"),
         ('scope = ["a"]\n', "scope"),
+        ('timeout = "fast"\n', "timeout"),
+        ("timeout = 0\n", "timeout"),
+        ("timeout = -1.5\n", "timeout"),
+        ("timeout = true\n", "timeout"),
     ],
 )
 def test_wrongly_typed_config_value_raises_config_error(

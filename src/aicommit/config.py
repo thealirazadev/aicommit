@@ -17,6 +17,9 @@ from aicommit.errors import ConfigError
 
 DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_MAX_DIFF_BYTES = 100_000
+# Seconds to wait for each API attempt. The SDK's own default is ten minutes, far
+# too long for an interactive command that is waiting on a short message.
+DEFAULT_TIMEOUT_SECONDS = 60.0
 CONFIG_FILENAME = ".aicommit.toml"
 ENV_FILENAME = ".env"
 # The only variables taken from a `.env` file. A repository's `.env` is not trusted to
@@ -33,6 +36,7 @@ class Config:
     commit_type: str | None = None
     scope: str | None = None
     max_diff_bytes: int = DEFAULT_MAX_DIFF_BYTES
+    timeout: float = DEFAULT_TIMEOUT_SECONDS
 
 
 def _config_file_path() -> Path | None:
@@ -78,6 +82,10 @@ def _validate_config_file(path: str, data: dict) -> None:
         value = data["max_diff_bytes"]
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise ConfigError(path, detail="max_diff_bytes must be a positive integer")
+    if "timeout" in data:
+        value = data["timeout"]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            raise ConfigError(path, detail="timeout must be a positive number")
 
 
 def _parse_env_value(raw: str) -> str:
@@ -132,7 +140,7 @@ def load_config(
       `--model`.
     - `commit_type`/`scope`: built-in default (`None`) < config file
       (`type`/`scope`) < `--type`/`--scope`.
-    - `max_diff_bytes`: built-in default < config file.
+    - `max_diff_bytes` and `timeout`: built-in default < config file.
     """
     file_data = _load_config_file()
     resolved_model = (
@@ -144,9 +152,11 @@ def load_config(
     resolved_commit_type = commit_type or file_data.get("type")
     resolved_scope = scope or file_data.get("scope")
     resolved_max_diff_bytes = file_data.get("max_diff_bytes", DEFAULT_MAX_DIFF_BYTES)
+    resolved_timeout = float(file_data.get("timeout", DEFAULT_TIMEOUT_SECONDS))
     return Config(
         model=resolved_model,
         commit_type=resolved_commit_type,
         scope=resolved_scope,
         max_diff_bytes=resolved_max_diff_bytes,
+        timeout=resolved_timeout,
     )

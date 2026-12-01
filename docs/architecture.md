@@ -122,6 +122,7 @@ The tool holds no persistent state beyond an optional config file. Configuration
 | `commit_type`   | `str \| None`   | `None`             | built-in < config file < `--type`           |
 | `scope`         | `str \| None`   | `None`             | built-in < config file < `--scope`          |
 | `max_diff_bytes`| `int`           | `100000`           | built-in < config file                      |
+| `timeout`       | `float`         | `60`               | built-in < config file (seconds per API attempt) |
 | `no_color`      | `bool`          | `False`            | built-in < `NO_COLOR` env < `--no-color`    |
 
 `ANTHROPIC_API_KEY` is intentionally **not** stored on `Config`; it is read by the SDK from the environment only.
@@ -137,6 +138,7 @@ model = "claude-opus-5-5"
 # type = "feat"
 # scope = "cli"
 max_diff_bytes = 100000
+timeout = 60          # seconds per API attempt
 ```
 
 If no config file exists, defaults apply. A malformed config file is a friendly error (exit 1), not a crash.
