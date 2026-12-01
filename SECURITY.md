@@ -23,8 +23,15 @@ steps to reproduce. You should get a reply within 72 hours.
   `api_key` or `client_secret`. Added, removed and context lines are all scanned, and the
   model sees `[REDACTED:<kind>]` instead. The staged files are not changed, so aicommit also
   prints a `Warning:` naming the kind and `file:line` of each finding (never the value)
-  before anything is committed. Detection is pattern based: treat it as a safety net, not
-  a guarantee.
+  before anything is committed. The whole staged diff is scanned, before any size limit
+  cuts it. Detection is pattern based: treat it as a safety net, not a guarantee.
+- With `--yes` there is no prompt to read that warning at, so a likely secret on an added
+  line stops the run before the API is called: nothing is drafted or committed, the error
+  names each finding, and aicommit exits with code 9. Pass `--allow-secrets` when the
+  findings are known to be safe (test fixtures, for example). Secrets only on context or
+  removed lines do not block, since the commit records nothing new for them.
+- `--no-redact` sends the diff without masking, for diffs the masking gets in the way of.
+  Findings are still reported, and still block `--yes`.
 - Oversized diffs are cut to `max_diff_bytes` (100,000 bytes by default) before they are sent,
   which bounds how much of a change is transmitted in one request.
 - Nothing is committed until you accept a draft, or pass `--yes` to accept the first one.
