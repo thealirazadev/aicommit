@@ -6,7 +6,13 @@ import pytest
 from rich.console import Console
 
 from aicommit.errors import EmptyMessageError
-from aicommit.message import edit_message, present_message, prompt_choice
+from aicommit.message import (
+    edit_message,
+    parse_action,
+    present_message,
+    prompt_action,
+    prompt_choice,
+)
 
 
 def _console() -> tuple[Console, io.StringIO]:
@@ -97,3 +103,31 @@ def test_prompt_shows_every_choice_letter() -> None:
     console = Console(file=output, force_terminal=False, width=80)
     prompt_choice(console, stream=io.StringIO("a\n"))
     assert "[a]ccept  [e]dit  [r]egenerate  [q]uit >" in output.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("", ("a", None)),
+        ("  A ", ("a", None)),
+        ("r", ("r", None)),
+        ("r shorter please", ("r", "shorter please")),
+        ("R   Mention the Cache  ", ("r", "Mention the Cache")),
+        ("regenerate focus on the API", ("r", "focus on the API")),
+        ("quit", ("q", None)),
+    ],
+)
+def test_parse_action(raw: str, expected: tuple) -> None:
+    assert parse_action(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["nope", "a now", "e something", "q bye", "rr"])
+def test_parse_action_rejects_other_input(raw: str) -> None:
+    assert parse_action(raw) is None
+
+
+def test_prompt_action_returns_note_and_reprompts() -> None:
+    console, buffer = _console()
+    action = prompt_action(console, stream=io.StringIO("a please\nr be brief\n"))
+    assert action == ("r", "be brief")
+    assert "Please enter" in buffer.getvalue()

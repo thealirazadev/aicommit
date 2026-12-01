@@ -93,3 +93,15 @@ class ConfigError(AicommitError):
             exit_code=1,
             detail=detail,
         )
+
+
+class OperationInProgressError(AicommitError):
+    """Raised when a merge, cherry-pick or revert is waiting for its commit."""
+
+    def __init__(self, operation: str) -> None:
+        super().__init__(
+            f"A {operation} is in progress. Finish it with "
+            f"'git {operation} --continue' to keep git's message, "
+            f"or cancel it with 'git {operation} --abort'.",
+            exit_code=8,
+        )

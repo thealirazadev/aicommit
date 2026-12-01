@@ -49,8 +49,10 @@ def test_read_staged_diff_does_not_inline_binary_content(temp_git_repo) -> None:
 
 
 def test_build_diff_payload_summarizes_oversized_diff(temp_git_repo) -> None:
+    (temp_git_repo / "example.txt").write_text("x" * 60 + "\n" + "y\n" * 400)
+    subprocess.run(["git", "add", "example.txt"], cwd=temp_git_repo, check=True)
     diff = git.read_staged_diff()
-    payload, was_summarized = git.build_diff_payload(diff, max_diff_bytes=5)
+    payload, was_summarized = git.build_diff_payload(diff, max_diff_bytes=500)
     assert was_summarized is True
     assert "example.txt" in payload
     assert len(payload.encode()) < len(diff.encode())
@@ -149,3 +151,24 @@ def test_create_commit_preserves_non_ascii_message(temp_git_repo) -> None:
         check=True,
     )
     assert result.stdout.decode("utf-8").strip() == message
+
+
+def test_read_staged_diff_tolerates_non_utf8_content(temp_git_repo) -> None:
+    # A Latin-1 encoded file: 0xE9 on its own is not valid UTF-8.
+    (temp_git_repo / "latin1.txt").write_bytes(b"caf\xe9\n")
+    subprocess.run(["git", "add", "latin1.txt"], cwd=temp_git_repo, check=True)
+    diff = git.read_staged_diff()
+    assert "latin1.txt" in diff
+    assert "+caf�" in diff
+    payload, _ = git.build_diff_payload(diff, max_diff_bytes=10)
+    assert payload
+
+
+def test_read_staged_diff_shows_non_ascii_paths_literally(temp_git_repo) -> None:
+    (temp_git_repo / "café.txt").write_text("x\n")
+    subprocess.run(["git", "add", "café.txt"], cwd=temp_git_repo, check=True)
+    diff = git.read_staged_diff()
+    stat = git.read_staged_diffstat()
+    assert "café.txt" in diff
+    assert "café.txt" in stat
+    assert "\\303\\251" not in diff
