@@ -19,6 +19,12 @@ argument list to `subprocess.run` and never uses `shell=True`, so file names and
 never interpreted by a shell. Keeping every git call in one module also keeps the error
 handling in one place and lets the tests run against real throwaway repositories.
 
+Git output is always decoded as UTF-8, not with the locale's encoding, and bytes that are
+not valid UTF-8 become U+FFFD instead of raising. Git prints file contents byte for byte, so
+staging a single Latin-1 file used to crash the run with `UnicodeDecodeError` before
+anything was drafted. Diffs are also read with `core.quotePath=false`, so a path such as
+`café.txt` reaches the model as written rather than as `"caf\303\251.txt"`.
+
 ## 3. Commits are created with `git commit -F <tmpfile>`
 
 The accepted message is written to a temporary file and passed with `-F` instead of `-m`.
