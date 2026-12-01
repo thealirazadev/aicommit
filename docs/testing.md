@@ -16,6 +16,7 @@ Test modules:
 - `test_redact.py`: each secret format is masked (only the value in an assignment, only the password in a URL), placeholders and ordinary code are left alone, private key blocks across lines, findings with file and line for added, context and removed lines, the warning never containing a value, `draft_message` never sending the value, and the CLI warning.
 - `test_config.py`: precedence (default < file < env < flag), local file over the XDG file, a malformed or wrongly typed config file raising a friendly error, and the `.env` loader (allowed keys only, never overriding the environment).
 - `test_message.py`: choice parsing (a/e/r/q and words, case-insensitive, blank default, invalid re-prompt), the prompt showing every choice letter, and the edit cases (edited text, unchanged editor, blank save).
+- `test_gitstate.py`: real conflicted merges, cherry-picks and reverts, a `--no-commit` merge and a linked worktree are detected (and a clean repo or a non-repo is not); the CLI exits 8 without calling the API or committing, leaving git's `MERGE_MSG` in place.
 - `test_cli.py`: end to end through click's `CliRunner` with drafting mocked: dry-run, `--yes`, accept, quit (130), edit, regenerate (a second draft call), `--edit`, spinner on and off a TTY, `--quiet`, `--verbose` without the key, color and `NO_COLOR`, oversized diffs, and the exit codes for every unhappy path.
 - `test_package.py`: the version is defined and the CLI runs.
 

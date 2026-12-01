@@ -15,6 +15,7 @@ from aicommit import __version__, diffbudget, git
 from aicommit.config import ENV_FILENAME, load_config, load_env_file
 from aicommit.conventional import is_valid_scope, is_valid_type
 from aicommit.errors import AicommitError
+from aicommit.gitstate import require_no_operation_in_progress
 from aicommit.logging import configure_logging, log_event
 from aicommit.message import (
     REGENERATE_TIP,
@@ -193,6 +194,7 @@ def main(
         if root is not None:
             load_env_file(root / ENV_FILENAME)
         config = load_config(model=model, commit_type=commit_type, scope=scope)
+        require_no_operation_in_progress()
         diff = git.require_staged_diff()
         payload = diffbudget.fit_diff(diff, config.max_diff_bytes)
         diff = payload.text
