@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from aicommit.diffbudget import fit_diff
@@ -101,3 +102,44 @@ def create_commit(message: str) -> str:
     finally:
         os.unlink(tmp_path)
     return _run_git(["rev-parse", "--short", "HEAD"]).stdout.strip()
+
+
+# `git check-attr` values that mark a path as generated, or as explicitly not.
+_ATTR_TRUE = ("set", "true")
+_ATTR_FALSE = ("unset", "false")
+
+
+def generated_attributes(
+    paths: Sequence[str], root: Path | None = None
+) -> dict[str, bool]:
+    """Return each path's `linguist-generated` attribute, where one is set.
+
+    `linguist-generated` (or `=true`) maps to True and `-linguist-generated`
+    (or `=false`) to False; paths that leave it unspecified are left out.
+    Attributes come from the index (`--cached`), so a `.gitattributes` change
+    staged with this commit already counts. Paths are relative to the
+    repository root, as in diff headers, so git runs from `root`. A git failure
+    returns an empty mapping: the built-in rules then decide on their own.
+    """
+    if not paths:
+        return {}
+    result = subprocess.run(
+        ["git", "check-attr", "--cached", "-z", "--stdin", "linguist-generated"],
+        input="".join(f"{path}\0" for path in paths),
+        capture_output=True,
+        encoding="utf-8",
+        errors="surrogateescape",
+        cwd=root,
+    )
+    if result.returncode != 0:
+        return {}
+    # -z output is `path NUL attribute NUL value NUL` per path; the final NUL
+    # leaves one empty field over, which the shorter value slice drops.
+    fields = result.stdout.split("\0")
+    marked: dict[str, bool] = {}
+    for path, value in zip(fields[0::3], fields[2::3], strict=False):
+        if value.lower() in _ATTR_TRUE:
+            marked[path] = True
+        elif value.lower() in _ATTR_FALSE:
+            marked[path] = False
+    return marked

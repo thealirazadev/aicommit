@@ -235,3 +235,94 @@ def test_real_git_diff_round_trips(temp_git_repo) -> None:
     files = split_diff(diff)
     assert [f.path for f in files] == ["example.txt"]
     assert files[0].added == 1
+
+
+def test_repository_verdict_overrides_the_built_in_rules() -> None:
+    def file(path: str) -> FileDiff:
+        return split_diff(_section(path, ["x"]))[0]
+
+    assert is_low_signal(file("src/schema_gen.py"), generated=True)
+    assert not is_low_signal(file("static/vendor.min.js"), generated=False)
+    assert not is_low_signal(file("src/schema_gen.py"), generated=None)
+
+
+def test_fit_diff_asks_the_lookup_once_and_honours_it() -> None:
+    codegen = _section("api/client.ts", ["export const generated = 1;"] * 20)
+    kept = _section("static/widget.min.js", ["function w(){}"])
+    code = _section("src/app.py", ["print('hi')"])
+    asked: list[list[str]] = []
+
+    def lookup(paths):
+        asked.append(list(paths))
+        return {"api/client.ts": True, "static/widget.min.js": False}
+
+    payload = fit_diff(codegen + kept + code, max_bytes=100_000, generated=lookup)
+    assert asked == [["api/client.ts", "static/widget.min.js", "src/app.py"]]
+    assert payload.collapsed == ("api/client.ts",)
+    assert "export const generated" not in payload.text
+    assert "+function w(){}" in payload.text
+    assert "+print('hi')" in payload.text
+
+
+def _stage_files(repo, files: dict[str, str]) -> None:
+    for name, content in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+
+
+def test_generated_attributes_reads_the_staged_gitattributes(
+    temp_git_repo, monkeypatch
+) -> None:
+    _stage_files(
+        temp_git_repo,
+        {
+            ".gitattributes": (
+                "gen/** linguist-generated\n"
+                "*.min.js -linguist-generated\n"
+                "a.txt linguist-generated=true\n"
+                "b.txt linguist-generated=false\n"
+            )
+        },
+    )
+    paths = ["gen/api.py", "app.min.js", "a.txt", "b.txt", "src/app.py"]
+    expected = {"gen/api.py": True, "app.min.js": False, "a.txt": True, "b.txt": False}
+    assert git.generated_attributes(paths, temp_git_repo) == expected
+    # Diff paths are relative to the root, so a run from a subdirectory must not
+    # resolve them against the current directory.
+    (temp_git_repo / "src").mkdir()
+    monkeypatch.chdir(temp_git_repo / "src")
+    assert git.generated_attributes(paths, temp_git_repo) == expected
+
+
+def test_generated_attributes_without_paths_or_outside_a_repo(tmp_path) -> None:
+    assert git.generated_attributes([]) == {}
+    assert git.generated_attributes(["a.py"], tmp_path) == {}
+
+
+def test_cli_collapses_files_marked_linguist_generated(
+    temp_git_repo, monkeypatch
+) -> None:
+    _commit_all(temp_git_repo)
+    _stage_files(
+        temp_git_repo,
+        {
+            ".gitattributes": "src/gen/** linguist-generated\n",
+            "src/gen/models.py": "class GeneratedModel:\n    pass\n",
+            "src/app.py": "from gen.models import GeneratedModel\n",
+        },
+    )
+    monkeypatch.chdir(temp_git_repo / "src")
+    seen: dict = {}
+
+    def _draft(diff, config):
+        seen["diff"] = diff
+        return "feat: use the generated model"
+
+    monkeypatch.setattr("aicommit.cli.draft_message", _draft)
+    result = CliRunner().invoke(main, ["--dry-run", "--no-color"])
+    assert result.exit_code == 0, result.output
+    assert "class GeneratedModel" not in seen["diff"]
+    assert "+from gen.models import GeneratedModel" in seen["diff"]
+    assert "src/gen/models.py" in result.output

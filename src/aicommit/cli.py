@@ -231,7 +231,11 @@ def main(
             _console.print(
                 redacted.warning(masked=not no_redact), style="yellow", markup=False
             )
-        payload = diffbudget.fit_diff(diff, config.max_diff_bytes)
+        payload = diffbudget.fit_diff(
+            diff,
+            config.max_diff_bytes,
+            generated=lambda paths: git.generated_attributes(paths, root),
+        )
         diff = payload.text
         # markup=False: a path such as "docs/[draft].md" is not a rich style tag.
         if payload.over_budget:
