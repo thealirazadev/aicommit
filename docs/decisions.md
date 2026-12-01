@@ -80,6 +80,12 @@ steps:
   their added and removed line counts whenever other files are staged too. Their hunks are
   resolver or build output, cost the most tokens and say the least about intent. When they
   are the only files staged (a dependency bump), they are sent like any other file.
+  A repository's own `.gitattributes` wins over these name and line-length rules:
+  `linguist-generated` (or `=true`) marks a file as generated, so codegen output such as
+  `src/gen/**` is collapsed too, and `-linguist-generated` (or `=false`) keeps a file that
+  only looks generated. The attribute is read with one `git check-attr --cached` call from
+  the repository root, so a `.gitattributes` change staged in the same commit already
+  counts.
 - If what is left is still over `max_diff_bytes` (100,000 by default), every file gets a fair
   share of the budget: small files are kept whole and the large ones split what remains,
   each cut at a line boundary with a `[... N more lines of this file not shown]` marker.
