@@ -196,7 +196,7 @@ def _commit_all(repo) -> None:
 def _record_drafts(monkeypatch) -> list[str]:
     sent: list[str] = []
 
-    def fake_draft(diff, config):
+    def fake_draft(diff, config, **_kwargs):
         sent.append(diff)
         return "chore: x"
 
