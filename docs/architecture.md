@@ -57,6 +57,7 @@ aicommit/
       prompt.py             build the system + user prompt; the model instructions live here
       model.py              Anthropic client wrapper; draft_message(); maps SDK errors -> app errors
       message.py            clean model output; present via rich; accept/edit/regenerate loop
+      conventional.py       parse and normalize the subject; enforce --type/--scope on drafts
       errors.py             AicommitError hierarchy carrying (message, exit_code, detail)
       logging.py            configure logging; quiet vs verbose; structured logs behind --verbose
   tests/
@@ -106,7 +107,8 @@ Notes for the implementer:
 - Construct the client with no arguments so it resolves `ANTHROPIC_API_KEY` from the environment. Do not pass the key around in code or log it.
 - `max_tokens=1024` is deliberate: output is a short commit message, so non-streaming has no timeout risk (the SDK only requires streaming for very large `max_tokens`).
 - Catch `anthropic.AuthenticationError` and `anthropic.PermissionDeniedError` and raise the app's auth error (exit 5). Catch `anthropic.RateLimitError`, `anthropic.APIConnectionError`, `anthropic.APITimeoutError`, and `anthropic.APIStatusError` (>=500) and raise the app's API error (exit 6). Catch most-specific first.
-- Regenerate makes another `messages.create` call; optionally append a short "give me a different message" nudge to the user content.
+- Regenerate makes another `messages.create` call. Its user content adds the turned-down drafts (asking for a different message) and any notes the user typed after `r`; both lists are capped so a long session cannot grow the request without bound.
+- The diff and earlier drafts are wrapped in `<diff>` / `<rejected_draft>` tags, and the system prompt says text inside them is data, never instructions. A closing tag inside the content is defused, so a diff cannot end its own block early and smuggle in instructions.
 
 ## Data model (config only)
 
@@ -120,6 +122,7 @@ The tool holds no persistent state beyond an optional config file. Configuration
 | `commit_type`   | `str \| None`   | `None`             | built-in < config file < `--type`           |
 | `scope`         | `str \| None`   | `None`             | built-in < config file < `--scope`          |
 | `max_diff_bytes`| `int`           | `100000`           | built-in < config file                      |
+| `timeout`       | `float`         | `60`               | built-in < config file (seconds per API attempt) |
 | `no_color`      | `bool`          | `False`            | built-in < `NO_COLOR` env < `--no-color`    |
 
 `ANTHROPIC_API_KEY` is intentionally **not** stored on `Config`; it is read by the SDK from the environment only.
@@ -135,6 +138,7 @@ model = "claude-opus-5-5"
 # type = "feat"
 # scope = "cli"
 max_diff_bytes = 100000
+timeout = 60          # seconds per API attempt
 ```
 
 If no config file exists, defaults apply. A malformed config file is a friendly error (exit 1), not a crash.

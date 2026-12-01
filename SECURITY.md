@@ -17,6 +17,14 @@ steps to reproduce. You should get a reply within 72 hours.
   tool exits with a clear error when it is missing or invalid.
 - The staged diff is sent to the Anthropic API to draft the message, so that content leaves
   your machine. Do not run it on changes you are not allowed to send to that service.
+- Likely secrets in the diff are masked before every request: well-known token formats (AWS,
+  GitHub, GitLab, Slack, Stripe, Google, npm, OpenAI and Anthropic keys, JWTs), private key
+  blocks, passwords in URLs, and quoted values assigned to names such as `password`,
+  `api_key` or `client_secret`. Added, removed and context lines are all scanned, and the
+  model sees `[REDACTED:<kind>]` instead. The staged files are not changed, so aicommit also
+  prints a `Warning:` naming the kind and `file:line` of each finding (never the value)
+  before anything is committed. Detection is pattern based: treat it as a safety net, not
+  a guarantee.
 - Oversized diffs are cut to `max_diff_bytes` (100,000 bytes by default) before they are sent,
   which bounds how much of a change is transmitted in one request.
 - Nothing is committed until you accept a draft, or pass `--yes` to accept the first one.

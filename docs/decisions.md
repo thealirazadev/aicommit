@@ -19,6 +19,12 @@ argument list to `subprocess.run` and never uses `shell=True`, so file names and
 never interpreted by a shell. Keeping every git call in one module also keeps the error
 handling in one place and lets the tests run against real throwaway repositories.
 
+Git output is always decoded as UTF-8, not with the locale's encoding, and bytes that are
+not valid UTF-8 become U+FFFD instead of raising. Git prints file contents byte for byte, so
+staging a single Latin-1 file used to crash the run with `UnicodeDecodeError` before
+anything was drafted. Diffs are also read with `core.quotePath=false`, so a path such as
+`café.txt` reaches the model as written rather than as `"caf\303\251.txt"`.
+
 ## 3. Commits are created with `git commit -F <tmpfile>`
 
 The accepted message is written to a temporary file and passed with `-F` instead of `-m`.
@@ -51,6 +57,11 @@ inject a fake client do not need a key in the environment. The key is never stor
 Each draft or regenerate is one `messages.create` call with `max_tokens=1024`. A commit
 message is short, so streaming would add complexity without any timeout benefit. The tool
 adds no retry loop of its own because the SDK already retries rate limits and server errors.
+Each attempt is bounded by `timeout` (60 seconds by default, configurable in the config
+file) because the SDK's own default is ten minutes, which left the spinner running long
+after anyone would expect an answer; a timeout names the limit in its error. Token usage
+and the stop reason are logged under `--verbose`, and a draft that stops at the output
+limit prints a `Warning:` so a cut-off message is not accepted unnoticed.
 SDK exceptions are mapped most specific first: authentication and permission errors become
 `AuthError` (exit 5); rate limits, connection errors and timeouts become `ApiError` (exit 6);
 other status errors become `ApiError` only for 5xx. A non-auth 4xx is deliberately re-raised
@@ -152,3 +163,17 @@ An empty result is an `ApiError` (exit 6) rather than an empty commit. The draft
 preview and in `--dry-run` output exactly as they will be committed. The diff itself is read
 with `--no-color --no-ext-diff`, so a `color.ui = always` or `diff.external` setting in the
 user's git config cannot put escape codes or another tool's output into the prompt.
+
+## 15. No draft while a merge, cherry-pick or revert waits for its commit
+
+When one of these stops for conflicts (or runs with `--no-commit`), git has already written
+the message it wants in `MERGE_MSG` (`Merge branch 'x'`, the picked commit's message,
+`Revert "..."`), and `git diff --cached` holds everything the operation brings in rather
+than a change the user wrote. Drafting from that diff replaced git's message with a
+Conventional subject that described the whole incoming branch as new work, on a commit that
+still had two parents. `gitstate.require_no_operation_in_progress` checks for
+`MERGE_HEAD`, `CHERRY_PICK_HEAD` and `REVERT_HEAD` through `git rev-parse --git-path`, so
+linked worktrees resolve to their own state, and stops with exit code 8 and the
+`git <operation> --continue` / `--abort` command to run instead. Nothing is sent to the API.
+A rebase is not blocked: committing at an `edit` stop is how a commit is split, and that is
+exactly the kind of commit aicommit is for.

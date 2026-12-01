@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 import time
+from collections.abc import Sequence
 
 import click
 from rich.console import Console
@@ -12,10 +13,18 @@ from rich.text import Text
 
 from aicommit import __version__, diffbudget, git
 from aicommit.config import ENV_FILENAME, load_config, load_env_file
+from aicommit.conventional import is_valid_scope, is_valid_type
 from aicommit.errors import AicommitError
+from aicommit.gitstate import require_no_operation_in_progress
 from aicommit.logging import configure_logging, log_event
-from aicommit.message import edit_message, present_message, prompt_choice
+from aicommit.message import (
+    REGENERATE_TIP,
+    edit_message,
+    present_message,
+    prompt_action,
+)
 from aicommit.model import draft_message
+from aicommit.redact import redact_secrets
 
 _console = Console(stderr=True)
 _stdout = Console()
@@ -32,11 +41,32 @@ def _drafting_status(text: str, *, quiet: bool):
     return _stdout.status(text)
 
 
-def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: str):
-    """Draft a message under the spinner, logging timing and size."""
+def _draft_and_log(
+    logger,
+    diff: str,
+    config,
+    *,
+    quiet: bool,
+    event: str,
+    text: str,
+    previous_drafts: Sequence[str] = (),
+    guidance: Sequence[str] = (),
+):
+    """Draft a message under the spinner, logging timing and size.
+
+    Only counts of earlier drafts and guidance notes are logged, never their text.
+    """
+    # A first draft is a plain request; only a regenerate carries history. The
+    # lists are snapshotted because the caller keeps appending to them.
+    history = {}
+    if previous_drafts or guidance:
+        history = {
+            "previous_drafts": tuple(previous_drafts),
+            "guidance": tuple(guidance),
+        }
     started = time.perf_counter()
     with _drafting_status(text, quiet=quiet):
-        message = draft_message(diff, config)
+        message = draft_message(diff, config, **history)
     duration_ms = round((time.perf_counter() - started) * 1000)
     log_event(
         logger,
@@ -44,8 +74,22 @@ def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: 
         model=config.model,
         diff_bytes=len(diff.encode()),
         duration_ms=duration_ms,
+        previous_drafts=len(previous_drafts),
+        guidance_notes=len(guidance),
     )
     return message
+
+
+def _check_type(_ctx, _param, value: str | None) -> str | None:
+    if value is not None and not is_valid_type(value):
+        raise click.BadParameter("must be a lower-case word such as feat or fix.")
+    return value
+
+
+def _check_scope(_ctx, _param, value: str | None) -> str | None:
+    if value is not None and not is_valid_scope(value):
+        raise click.BadParameter("must be one line without parentheses or colons.")
+    return value
 
 
 @click.command()
@@ -85,6 +129,7 @@ def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: 
     "-t",
     "commit_type",
     default=None,
+    callback=_check_type,
     help="Force the Conventional Commit type (e.g. feat, fix).",
 )
 @click.option(
@@ -92,6 +137,7 @@ def _draft_and_log(logger, diff: str, config, *, quiet: bool, event: str, text: 
     "-s",
     "scope",
     default=None,
+    callback=_check_scope,
     help="Force the commit scope; appears as type(scope): ...",
 )
 @click.option(
@@ -148,6 +194,7 @@ def main(
         if root is not None:
             load_env_file(root / ENV_FILENAME)
         config = load_config(model=model, commit_type=commit_type, scope=scope)
+        require_no_operation_in_progress()
         diff = git.require_staged_diff()
         payload = diffbudget.fit_diff(
             diff,
@@ -168,6 +215,12 @@ def main(
             event="draft",
             text="Drafting commit message...",
         )
+        # Shown before anything is committed: the masked values never reached
+        # the API, but added lines that hold them are still staged.
+        redacted = redact_secrets(diff)
+        if redacted.findings:
+            log_event(logger, "secrets_masked", count=len(redacted.findings))
+            _console.print(redacted.warning(), style="yellow", markup=False)
         if dry_run:
             # Text, not str: rich would read "[x]" in a message as a markup tag.
             _stdout.print(Text(message))
@@ -179,9 +232,13 @@ def main(
             _stdout.print(f"Committed {sha}", style="green")
             _exit(0)
         present_message(_stdout, message)
+        if not quiet:
+            _console.print(REGENERATE_TIP, style="dim")
+        rejected: list[str] = []
+        guidance: list[str] = []
         while True:
-            choice = prompt_choice(_stdout)
-            log_event(logger, "choice", value=choice)
+            choice, note = prompt_action(_stdout)
+            log_event(logger, "choice", value=choice, note=note is not None)
             if choice == "q":
                 _console.print("Aborted.", style="red")
                 _exit(130)
@@ -190,6 +247,11 @@ def main(
                 present_message(_stdout, message)
                 continue
             if choice == "r":
+                # Notes accumulate, so a later regenerate keeps earlier steering
+                # without the user typing it again.
+                rejected.append(message)
+                if note:
+                    guidance.append(note)
                 message = _draft_and_log(
                     logger,
                     diff,
@@ -197,6 +259,8 @@ def main(
                     quiet=quiet,
                     event="regenerate",
                     text="Regenerating...",
+                    previous_drafts=rejected,
+                    guidance=guidance,
                 )
                 present_message(_stdout, message)
                 continue
