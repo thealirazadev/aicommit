@@ -57,6 +57,7 @@ aicommit/
       prompt.py             build the system + user prompt; the model instructions live here
       model.py              Anthropic client wrapper; draft_message(); maps SDK errors -> app errors
       message.py            clean model output; present via rich; accept/edit/regenerate loop
+      conventional.py       parse and normalize the subject; enforce --type/--scope on drafts
       errors.py             AicommitError hierarchy carrying (message, exit_code, detail)
       logging.py            configure logging; quiet vs verbose; structured logs behind --verbose
   tests/

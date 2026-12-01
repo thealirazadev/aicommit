@@ -134,6 +134,16 @@ def test_draft_message_sends_type_and_scope_constraints(fake_anthropic_client) -
     assert '"api"' in sent
 
 
+def test_draft_message_enforces_requested_type_and_scope() -> None:
+    client = _TextClient("feat(ui): add pagination.\nCursor based.")
+    result = draft_message(
+        "diff --git a/f b/f\n",
+        Config(commit_type="fix", scope="api"),
+        client_factory=lambda: client,
+    )
+    assert result == "fix(api): add pagination\n\nCursor based."
+
+
 def test_missing_api_key_maps_to_auth_error(monkeypatch) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     with pytest.raises(AuthError):

@@ -178,3 +178,15 @@ def test_load_env_file_skips_empty_values_and_keeps_quoted_hashes(
     assert load_env_file(env_file) == ["AICOMMIT_MODEL"]
     assert "ANTHROPIC_API_KEY" not in os.environ
     assert os.environ["AICOMMIT_MODEL"] == "claude #1"
+
+
+@pytest.mark.parametrize(
+    "content",
+    ['type = "Feat: x"\n', 'scope = "api)"\n', 'scope = "api\\nfeat: injected"\n'],
+)
+def test_invalid_type_or_scope_in_config_file_raises_config_error(
+    tmp_path, content: str
+) -> None:
+    (tmp_path / ".aicommit.toml").write_text(content)
+    with pytest.raises(ConfigError):
+        load_config()

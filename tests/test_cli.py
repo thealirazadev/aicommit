@@ -363,6 +363,20 @@ def test_type_and_scope_flags_reach_config(temp_git_repo, monkeypatch) -> None:
     assert seen == {"commit_type": "fix", "scope": "api"}
 
 
+def test_invalid_type_or_scope_flag_is_usage_error(temp_git_repo, monkeypatch) -> None:
+    monkeypatch.setattr(
+        "aicommit.cli.draft_message", lambda diff, config: "fix: never drafted"
+    )
+    runner = CliRunner()
+    bad_type = runner.invoke(main, ["--type", "Fix Stuff", "--dry-run"])
+    bad_scope = runner.invoke(main, ["--scope", "a(b)", "--dry-run"])
+    assert bad_type.exit_code == 2
+    assert "--type" in bad_type.output
+    assert bad_scope.exit_code == 2
+    assert "--scope" in bad_scope.output
+    assert "never drafted" not in bad_type.output + bad_scope.output
+
+
 def test_dry_run_and_yes_together_is_usage_error(temp_git_repo) -> None:
     runner = CliRunner()
     result = runner.invoke(main, ["--dry-run", "--yes"])

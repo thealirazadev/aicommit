@@ -8,6 +8,7 @@ from collections.abc import Callable
 import anthropic
 
 from aicommit.config import Config
+from aicommit.conventional import normalize_message
 from aicommit.errors import ApiError, AuthError
 from aicommit.prompt import SYSTEM_PROMPT, build_prompt
 
@@ -88,4 +89,6 @@ def draft_message(
     message = clean_message(text)
     if not message:
         raise ApiError("The Anthropic API returned an empty message. Try again.")
-    return message
+    return normalize_message(
+        message, commit_type=config.commit_type, scope=config.scope
+    )

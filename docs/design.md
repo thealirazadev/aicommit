@@ -16,8 +16,8 @@ Running `aicommit` with staged changes drafts a Conventional Commit message, sho
 
 | Flag              | Short | Type   | Default | Behavior                                                                                 |
 | ----------------- | ----- | ------ | ------- | ---------------------------------------------------------------------------------------- |
-| `--type`          | `-t`  | text   | none    | Force the Conventional Commit type (e.g. `feat`, `fix`). Passed to the model as a constraint. |
-| `--scope`         | `-s`  | text   | none    | Force the commit scope; appears as `type(scope): ...`.                                    |
+| `--type`          | `-t`  | text   | none    | Force the Conventional Commit type (e.g. `feat`, `fix`). Passed to the model as a constraint and enforced on the drafted subject. Must be a lower-case word. |
+| `--scope`         | `-s`  | text   | none    | Force the commit scope; appears as `type(scope): ...`. Enforced on the drafted subject. One line, no parentheses or colons. |
 | `--model`         | `-m`  | text   | config  | Override the model id for this run.                                                       |
 | `--dry-run`       | `-n`  | flag   | off     | Draft and print the message to stdout, then exit 0. No prompt, no commit.                 |
 | `--yes`           | `-y`  | flag   | off     | Accept the first draft and commit without prompting. Mutually exclusive with `--dry-run`.|
@@ -63,6 +63,18 @@ Notes:
 ```
 
 - The subject line is on the first line; a blank line separates the optional body. Long bodies wrap to the console width.
+
+### Normalizing the draft
+
+The prompt asks for a Conventional Commit, but every draft is also normalized before it is shown, so the rules hold even when the model drifts:
+
+- With `--type` and/or `--scope` (or `type`/`scope` in the config file), the subject header is rewritten to use exactly those values. The model's summary and any `!` breaking-change marker are kept. A subject that is not in `type(scope): summary` form becomes the summary of a new header when a type is known.
+- A trailing period on the subject is removed (an ellipsis is kept).
+- Exactly one blank line separates the subject from the body; without it git would read the first body line as part of the subject.
+
+Normalization applies to model drafts only. A message the user edits in `$EDITOR` is committed as written.
+
+An invalid `--type` or `--scope` is a usage error (exit 2); an invalid `type` or `scope` in the config file is a config error (exit 1).
 - Below the panel (unless `--quiet`), show the prompt line described next.
 
 ## Accept / edit / regenerate flow
