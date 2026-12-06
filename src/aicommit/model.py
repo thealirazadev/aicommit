@@ -106,6 +106,13 @@ def draft_message(
         )
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as error:
         raise AuthError(detail=str(error)) from error
+    except anthropic.NotFoundError as error:
+        # Almost always a mistyped model id; name it and where it can be changed.
+        raise ApiError(
+            f"The Anthropic API has no model named {config.model!r}. Check --model, "
+            "AICOMMIT_MODEL or `model` in the config file.",
+            detail=str(error),
+        ) from error
     except anthropic.RateLimitError as error:
         raise ApiError(
             "Rate limited by the Anthropic API. Wait a moment and retry.",

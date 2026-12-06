@@ -63,8 +63,9 @@ after anyone would expect an answer; a timeout names the limit in its error. Tok
 and the stop reason are logged under `--verbose`, and a draft that stops at the output
 limit prints a `Warning:` so a cut-off message is not accepted unnoticed.
 SDK exceptions are mapped most specific first: authentication and permission errors become
-`AuthError` (exit 5); rate limits, connection errors and timeouts become `ApiError` (exit 6);
-other status errors become `ApiError` only for 5xx. A non-auth 4xx is deliberately re-raised
+`AuthError` (exit 5); a 404 becomes an `ApiError` that names the configured model, since a
+mistyped model id is by far its likeliest cause; rate limits, connection errors and timeouts
+become `ApiError` (exit 6); other status errors become `ApiError` only for 5xx. A non-auth 4xx is deliberately re-raised
 rather than reported as a network problem, since it points to a bad request, not a transient
 failure.
 

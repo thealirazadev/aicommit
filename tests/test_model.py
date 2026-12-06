@@ -92,6 +92,15 @@ def test_permission_denied_error_maps_to_auth_error() -> None:
         draft_message("diff", Config(), client_factory=lambda: client)
 
 
+def test_unknown_model_names_the_model() -> None:
+    error = anthropic.NotFoundError("not found", response=_response(404), body=None)
+    client = _RaisingClient(error)
+    with pytest.raises(ApiError, match="no model named 'claude-typo'"):
+        draft_message(
+            "diff", Config(model="claude-typo"), client_factory=lambda: client
+        )
+
+
 def test_rate_limit_error_maps_to_api_error() -> None:
     error = anthropic.RateLimitError(
         "too many requests", response=_response(429), body=None
