@@ -22,6 +22,8 @@
 - Choice letters in the accept, edit, regenerate, and quit prompt are no longer swallowed as
   rich markup.
 - Upgraded black and certifi to resolve security advisories.
+- `uv sync` followed by `uv run pytest` works in a fresh clone, as the README says: the dev
+  tools are a dependency group instead of a published `dev` extra.
 
 ## 0.1.0
 

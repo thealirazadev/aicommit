@@ -38,7 +38,7 @@ Real editor interaction, the live spinner in a terminal and a run against the re
 Development install:
 
 ```sh
-uv sync --all-extras          # or: pip install -e ".[dev]"
+uv sync                      # or: pip install -e . --group dev (pip 25.1+)
 ```
 
 Run tests:
@@ -71,9 +71,9 @@ aicommit --version
 
 `.github/workflows/ci.yml` runs on every push and pull request to `main`, on Python 3.10 and 3.13:
 
-1. `uv sync --frozen --all-extras` (installs from the committed `uv.lock`; fails if it is out of date).
+1. `uv sync --frozen` (installs the dev group too, from the committed `uv.lock`; fails if it is out of date).
 2. `uv run ruff check .`
 3. `uv run black --check .`
 4. `uv run pytest` (with the 90 percent coverage gate).
 
-Run the same three checks locally before pushing.
+Run the same checks locally before pushing.

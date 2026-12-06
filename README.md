@@ -50,7 +50,7 @@ From source (development):
 ```sh
 git clone <repo-url>
 cd aicommit
-uv sync            # or: pip install -e ".[dev]"
+uv sync            # or: pip install -e . --group dev (pip 25.1+)
 ```
 
 ## Configure
