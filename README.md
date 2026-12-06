@@ -33,22 +33,20 @@ See `docs/architecture.md` for the full design and `docs/decisions.md` for the m
 
 ## Install
 
+aicommit is not published to PyPI; the `aicommit` name there belongs to an unrelated project.
+Install it from this repository.
+
 Recommended (isolated, global CLI):
 
 ```sh
-pipx install aicommit
-```
-
-Or into the current environment:
-
-```sh
-pip install aicommit
+uv tool install git+https://github.com/thealirazadev/aicommit
+# or: pipx install git+https://github.com/thealirazadev/aicommit
 ```
 
 From source (development):
 
 ```sh
-git clone <repo-url>
+git clone https://github.com/thealirazadev/aicommit
 cd aicommit
 uv sync            # or: pip install -e . --group dev (pip 25.1+)
 ```

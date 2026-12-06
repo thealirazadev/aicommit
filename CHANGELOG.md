@@ -11,6 +11,8 @@
 - CI runs lint, the format check, and tests on every push, with a 90 percent coverage gate.
 
 ### Fixed
+- The README installed `aicommit` from PyPI, where that name is an unrelated project. It now
+  installs from this repository.
 - A `.env` file at the repository root is now actually loaded, as the README described (only
   `ANTHROPIC_API_KEY` and `AICOMMIT_MODEL`, never overriding the environment).
 - A code fence wrapped around the model's output is removed instead of becoming the commit
