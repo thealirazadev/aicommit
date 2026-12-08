@@ -12,6 +12,7 @@ from aicommit.diffbudget import fit_diff
 from aicommit.errors import (
     GitCommitError,
     GitError,
+    NoSavedMessageError,
     NoStagedChangesError,
     NotAGitRepoError,
 )
@@ -126,6 +127,65 @@ def create_commit(message: str) -> str:
     finally:
         os.unlink(tmp_path)
     return _run_git(["rev-parse", "--short", "HEAD"]).stdout.strip()
+
+
+# Under the git dir, so it is never staged or committed, and each linked
+# worktree keeps its own.
+SAVED_MESSAGE_NAME = "AICOMMIT_MSG"
+
+
+def saved_message_path() -> Path | None:
+    """Return the absolute path of the saved message file, or None outside a repo.
+
+    Uses `git rev-parse --git-path`, so a linked worktree or a relocated
+    `GIT_DIR` gets its own file.
+    """
+    result = _run_git(
+        ["rev-parse", "--git-path", SAVED_MESSAGE_NAME], errors="surrogateescape"
+    )
+    path = result.stdout.strip()
+    if result.returncode != 0 or not path:
+        return None
+    return (Path.cwd() / path).resolve()
+
+
+def save_message(message: str) -> Path | None:
+    """Write `message` to the saved message file; return its path.
+
+    Returns None when there is nowhere to write it (outside a repository, or
+    the git dir is not writable): saving is a convenience and must never hide
+    the error that made it necessary.
+    """
+    path = saved_message_path()
+    if path is None:
+        return None
+    try:
+        path.write_text(message.rstrip("\n") + "\n", encoding="utf-8")
+    except OSError:
+        return None
+    return path
+
+
+def load_saved_message() -> str:
+    """Return the saved message; raise `NoSavedMessageError` if there is none."""
+    path = saved_message_path()
+    try:
+        text = path.read_text(encoding="utf-8") if path is not None else ""
+    except (OSError, UnicodeDecodeError):
+        text = ""
+    if not text.strip():
+        raise NoSavedMessageError()
+    return text.strip()
+
+
+def clear_saved_message() -> None:
+    """Remove the saved message file, if there is one."""
+    path = saved_message_path()
+    if path is not None:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 # `git check-attr` values that mark a path as generated, or as explicitly not.

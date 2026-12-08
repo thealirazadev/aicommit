@@ -28,6 +28,7 @@ Running `aicommit` with staged changes drafts a Conventional Commit message, sho
 | `--allow-secrets` |       | flag   | off     | Let `--yes` commit even when added lines look like secrets (see below).                   |
 | `--no-redact`     |       | flag   | off     | Send the diff to the API without masking likely secrets. Findings are still reported.    |
 | `--allow-in-progress` |   | flag   | off     | Run even while a rebase, am, merge, cherry-pick or revert is in progress (exit 8 otherwise). |
+| `--reuse`         |       | flag   | off     | Use the message saved when the last `git commit` failed instead of drafting one (see below). |
 | `--version`       |       | flag   | -       | Print `aicommit <version>` and exit 0.                                                    |
 | `--help`          |       | flag   | -       | Print help and exit 0.                                                                    |
 
@@ -35,6 +36,7 @@ Notes:
 - `--dry-run` and `--yes` together is a usage error (exit 2): one prints, the other commits.
 - `--quiet` and `--verbose` together resolves to `--verbose` (more information wins); do not error.
 - Unknown flags produce click's usage error (exit 2).
+- When `git commit` fails (a hook rejects the commit, say), the message that was about to be committed is saved to `AICOMMIT_MSG` under the git dir (`.git/AICOMMIT_MSG`; a linked worktree has its own) and the error names the file. `--reuse` reads it back instead of calling the model, then continues as usual: shown at the prompt, printed by `--dry-run`, or committed by `--yes`. `--reuse` with no saved message exits 1. A successful commit removes the file, so `--reuse` never commits a stale message.
 - Likely secrets on added lines stop a `--yes` run before the API is called: the error names each finding (kind and `file:line`, never the value) and the exit code is 9. `--allow-secrets` lifts the stop. Interactive and `--dry-run` runs only warn, since nothing is committed without the user seeing the warning first.
 
 ## Colored output

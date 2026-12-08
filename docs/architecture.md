@@ -44,12 +44,14 @@
         |        |            |
         |        +----- re-present ---------+
         v
-[git.py]  git commit -F <message>  ---- commit failed? --> friendly error, exit 7
+[git.py]  git commit -F <message>  ---- commit failed? --> save message to .git/AICOMMIT_MSG,
+        |                                              friendly error naming it, exit 7
         |
         v
    success, exit 0
 ```
 
+`--reuse` takes the message saved by a failed commit instead of calling the model; a successful commit removes the saved file.
 `--dry-run` stops after drafting and prints the draft (exit 0, no prompt, no commit).
 `--yes` skips the prompt and commits the first draft (after `--edit`, if given).
 An empty message saved from the editor and a bad config file exit 1; an empty draft from the model is an API error (exit 6).

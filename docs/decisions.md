@@ -198,3 +198,16 @@ A rebase was not blocked at first, because committing at an `edit` stop is how a
 split. That case still works: `--allow-in-progress` skips the check for one run. Blocking by
 default with an explicit override was chosen over guessing from the rebase's state, since
 a wrong guess silently replaces a message the user meant to keep.
+
+## 16. A message is saved when the commit fails
+
+A failing pre-commit or commit-msg hook (a linter, a test run) makes `git commit` exit
+non-zero after the user has reviewed, and maybe edited, the message. Before, that message was
+gone, and the next run drafted a new one from the model. Now `cli._commit` writes it to
+`AICOMMIT_MSG` under the git dir (found with `git rev-parse --git-path`, so it is never staged
+and each worktree has its own) and adds the path to the exit 7 error, with
+`aicommit --reuse` and `git commit -F <path>` as the two ways back. A file rather than only
+printing the message: a long body is easy to lose in hook output, and `git commit -F` takes a
+file directly. Saving is best effort: if it cannot be written, the commit error is shown as
+before. A successful commit removes the file, so `--reuse` cannot commit an old message after
+the user has moved on.

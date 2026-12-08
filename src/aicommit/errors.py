@@ -116,6 +116,17 @@ class ConfigError(AicommitError):
         )
 
 
+class NoSavedMessageError(AicommitError):
+    """Raised when `--reuse` finds no message saved by a failed commit."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "No saved commit message to reuse. A message is saved only when "
+            "'git commit' fails; run aicommit without --reuse to draft one.",
+            exit_code=1,
+        )
+
+
 class OperationInProgressError(AicommitError):
     """Raised when a rebase, am, merge, cherry-pick or revert is in progress."""
 

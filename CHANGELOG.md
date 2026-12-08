@@ -8,6 +8,9 @@
   `edit` stop, as before, pass the new `--allow-in-progress` flag.
 
 ### Added
+- When `git commit` fails (a hook rejects the commit, say), the message is saved to
+  `.git/AICOMMIT_MSG` and the error names the file. `--reuse` uses it instead of drafting a new
+  one. A successful commit removes the saved file.
 - Optional config file for settings such as the model and the diff size limit.
 - Oversized staged diffs are cut to a size limit before they are sent to the model.
 - `--quiet` and `--verbose` flags with structured logging, and `NO_COLOR` and `--no-color`

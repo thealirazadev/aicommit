@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shlex
 import time
 from collections.abc import Sequence
 
@@ -14,7 +15,7 @@ from rich.text import Text
 from aicommit import __version__, diffbudget, git
 from aicommit.config import ENV_FILENAME, load_config, load_env_file
 from aicommit.conventional import is_valid_scope, is_valid_type
-from aicommit.errors import AicommitError
+from aicommit.errors import AicommitError, GitCommitError
 from aicommit.gitstate import require_no_operation_in_progress
 from aicommit.logging import configure_logging, log_event
 from aicommit.message import (
@@ -78,6 +79,28 @@ def _draft_and_log(
         guidance_notes=len(guidance),
     )
     return message
+
+
+def _commit(message: str) -> str:
+    """Create the commit; if git refuses, keep the message for `--reuse`.
+
+    A failing hook (a linter, a test run) is the usual cause, and the user
+    should not lose a message they reviewed or edited because of it. A
+    successful commit removes any saved message, so a later `--reuse` cannot
+    commit a stale one.
+    """
+    try:
+        sha = git.create_commit(message)
+    except GitCommitError as error:
+        path = git.save_message(message)
+        if path is not None:
+            error.message += (
+                f"\nYour message was saved to {path}. Fix the problem, then run "
+                f"'aicommit --reuse' (or 'git commit -F {shlex.quote(str(path))}')."
+            )
+        raise
+    git.clear_saved_message()
+    return sha
 
 
 def _check_type(_ctx, _param, value: str | None) -> str | None:
@@ -184,6 +207,13 @@ def _check_scope(_ctx, _param, value: str | None) -> str | None:
     default=False,
     help="Run even while a rebase, am, merge, cherry-pick or revert is in progress.",
 )
+@click.option(
+    "--reuse",
+    "reuse",
+    is_flag=True,
+    default=False,
+    help="Use the message saved when the last commit failed instead of drafting.",
+)
 @click.version_option(
     version=__version__, prog_name="aicommit", message="%(prog)s %(version)s"
 )
@@ -200,6 +230,7 @@ def main(
     allow_secrets: bool,
     no_redact: bool,
     allow_in_progress: bool,
+    reuse: bool,
 ) -> None:
     """Draft a Conventional Commit message from the staged git diff."""
     if dry_run and yes_:
@@ -253,14 +284,18 @@ def main(
             _console.print(payload.warning(), style="yellow", markup=False)
         if payload.collapsed and not quiet:
             _console.print(payload.note(), style="dim", markup=False)
-        message = _draft_and_log(
-            logger,
-            diff,
-            config,
-            quiet=quiet,
-            event="draft",
-            text="Drafting commit message...",
-        )
+        if reuse:
+            message = git.load_saved_message()
+            log_event(logger, "reuse")
+        else:
+            message = _draft_and_log(
+                logger,
+                diff,
+                config,
+                quiet=quiet,
+                event="draft",
+                text="Drafting commit message...",
+            )
         if dry_run:
             # Text, not str: rich would read "[x]" in a message as a markup tag.
             _stdout.print(Text(message))
@@ -268,7 +303,7 @@ def main(
         if edit_:
             message = edit_message(message)
         if yes_:
-            sha = git.create_commit(message)
+            sha = _commit(message)
             _stdout.print(f"Committed {sha}", style="green")
             _exit(0)
         present_message(_stdout, message)
@@ -305,11 +340,14 @@ def main(
                 present_message(_stdout, message)
                 continue
             break
-        sha = git.create_commit(message)
+        sha = _commit(message)
         _stdout.print(f"Committed {sha}", style="green")
     except AicommitError as error:
         # markup=False: the text can hold the API's words or a typed model id.
-        _console.print(f"Error: {error.message}", style="red", markup=False)
+        # soft_wrap: a long path in the message stays on one line to copy.
+        _console.print(
+            f"Error: {error.message}", style="red", markup=False, soft_wrap=True
+        )
         _exit(error.exit_code)
     except KeyboardInterrupt:
         _console.print("Aborted.", style="red")

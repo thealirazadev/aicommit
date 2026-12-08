@@ -83,6 +83,8 @@ aicommit --model claude-opus-5-5     # override the model
 aicommit --verbose                   # detailed logs on stderr
 ```
 
+If `git commit` fails (a pre-commit hook rejects it, say), the message is not lost: it is saved to `.git/AICOMMIT_MSG` and the error says so. Fix the problem, then run `aicommit --reuse` to use that message again instead of drafting a new one (or `git commit -F .git/AICOMMIT_MSG`).
+
 aicommit stops with exit code 8 while a rebase, `git am`, merge, cherry-pick or revert is in progress, because git already has the message it wants for that commit (`git rebase --continue` and the like keep it). To commit new work anyway, for example to split a commit at a rebase `edit` stop, pass `--allow-in-progress`.
 
 See `aicommit --help` for the complete list, and `docs/design.md` for the full UX.
