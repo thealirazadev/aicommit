@@ -7,6 +7,7 @@ anything a secret scanner would flag.
 from __future__ import annotations
 
 import subprocess
+import time
 
 import pytest
 from click.testing import CliRunner
@@ -59,6 +60,35 @@ def test_known_secret_formats_are_masked(line: str, kind: str, secret) -> None:
     assert ANTHROPIC_KEY not in result.text
     if secret:
         assert secret not in result.text
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "+" + "a" * 20_000,  # one long identifier-like run
+        "+" + "x.y-" * 5_000,  # minified code
+        "+" + "AB" * 10_000 + 'secret = "hunter2hunter2"',
+    ],
+    ids=["identifier", "minified", "secret-at-the-end"],
+)
+def test_long_minified_lines_are_scanned_in_linear_time(line: str) -> None:
+    # A minified bundle has lines of hundreds of kilobytes; a pattern that backtracks
+    # over the whole line from every position took minutes on 20 KB.
+    started = time.perf_counter()
+    result = redact_secrets(_diff("bundle.js", [line]))
+    assert time.perf_counter() - started < 2
+    assert "hunter2hunter2" not in result.text
+
+
+def test_secret_names_with_prefixes_are_still_found() -> None:
+    lines = [
+        '+db.admin_password = "hunter2hunter2"',
+        "+config.client-secret: 'abcdefgh12345678'",
+        '+MY_APP_API_KEY := "k3yk3yk3yk3y"',
+    ]
+    result = redact_secrets(_diff("settings.py", lines))
+    assert [f.kind for f in result.findings] == ["assigned-secret"] * 3
+    assert '+db.admin_password = "[REDACTED:assigned-secret]"' in result.text
 
 
 def test_only_the_secret_part_of_an_assignment_is_masked() -> None:

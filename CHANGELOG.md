@@ -29,6 +29,10 @@
   drafted from (or "nothing staged" was reported) while the commit took every staged file. The
   diff now always covers the whole index, with `a/` and `b/` path prefixes even under
   `diff.mnemonicPrefix` or `diff.noprefix`. Needs git 2.28 or newer.
+- Scanning the staged diff for secrets took minutes on a staged minified file (a 20 KB line
+  took over 90 seconds, and the time grew with the square of the line length) because two
+  patterns re-scanned the rest of the line from every position. It is now linear: a 200 KB
+  minified line takes a fraction of a second.
 - A project's `.aicommit.toml` at the repository root now applies when aicommit runs from a
   subdirectory; it was only found in the current directory.
 - With stdin closed or redirected (a script, `< /dev/null`), the prompt now aborts with exit 130

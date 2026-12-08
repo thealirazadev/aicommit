@@ -47,9 +47,11 @@ _TOKEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "jwt",
         re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
     ),
+    # The scheme is bounded: unbounded, every position of a long dotted run
+    # (minified code) re-scanned the rest of the line, which is quadratic.
     (
         "url-credentials",
-        re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/@]+:(?P<secret>[^\s@/]+)@"),
+        re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.-]{0,31}://[^\s:/@]+:(?P<secret>[^\s@/]+)@"),
     ),
     (
         "aws-secret-access-key",
@@ -60,10 +62,13 @@ _TOKEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     # `password = "..."`, `"apiKey": "..."`, `client_secret => '...'`: a quoted
     # literal of 8+ characters assigned to a name that ends in a secret-ish word.
+    # The match starts at that word, not at the start of the name: only the
+    # value is masked, and a leading `[\w.-]*` made every position of a long
+    # identifier-like run (minified code) re-scan the rest of the line.
     (
         "assigned-secret",
         re.compile(
-            r"(?i)[\w.-]*(?:password|passwd|secret|token|api_?key|apikey|"
+            r"(?i)(?:password|passwd|secret|token|api_?key|apikey|"
             r"access_?key|private_?key|auth_?key|credentials?)[\"']?\s*"
             r"(?::=|=>|[:=])\s*(?P<quote>[\"'`])(?P<secret>[^\"'`\s]{8,})(?P=quote)"
         ),
