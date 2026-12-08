@@ -143,8 +143,9 @@ The tool holds no persistent state beyond an optional config file. Configuration
 `ANTHROPIC_API_KEY` is intentionally **not** stored on `Config`; it is read by the SDK from the environment only.
 
 Optional config file (TOML), searched in this order, first found wins:
-1. `./.aicommit.toml` (project-local, next to the repo you are committing in)
-2. `$XDG_CONFIG_HOME/aicommit/config.toml` (falls back to `~/.config/aicommit/config.toml`)
+1. `./.aicommit.toml` in the current directory
+2. `.aicommit.toml` at the root of the repository you are committing in, so it applies from any subdirectory
+3. `$XDG_CONFIG_HOME/aicommit/config.toml` (falls back to `~/.config/aicommit/config.toml`)
 
 Example config file:
 

@@ -39,23 +39,28 @@ class Config:
     timeout: float = DEFAULT_TIMEOUT_SECONDS
 
 
-def _config_file_path() -> Path | None:
-    """Return the first config file found: project-local, then XDG."""
-    local = Path(CONFIG_FILENAME)
-    if local.is_file():
-        return local
+def _config_file_path(root: Path | None = None) -> Path | None:
+    """Return the first config file found: the current directory, the
+    repository root `root`, then XDG.
+
+    The root counts so that a project's file applies when aicommit runs from a
+    subdirectory, as `git commit` does.
+    """
+    for directory in (Path("."), root):
+        if directory is not None and (directory / CONFIG_FILENAME).is_file():
+            return directory / CONFIG_FILENAME
     xdg_home = os.environ.get("XDG_CONFIG_HOME")
     base = Path(xdg_home) if xdg_home else Path.home() / ".config"
     candidate = base / "aicommit" / "config.toml"
     return candidate if candidate.is_file() else None
 
 
-def _load_config_file() -> dict:
+def _load_config_file(root: Path | None = None) -> dict:
     """Return the parsed config file, or `{}` if none exists.
 
     Raises `ConfigError` (exit 1) if a config file exists but is malformed.
     """
-    path = _config_file_path()
+    path = _config_file_path(root)
     if path is None:
         return {}
     try:
@@ -131,6 +136,7 @@ def load_config(
     model: str | None = None,
     commit_type: str | None = None,
     scope: str | None = None,
+    root: Path | None = None,
 ) -> Config:
     """Resolve a `Config` from defaults, an optional config file, the
     environment, and CLI flags.
@@ -141,8 +147,11 @@ def load_config(
     - `commit_type`/`scope`: built-in default (`None`) < config file
       (`type`/`scope`) < `--type`/`--scope`.
     - `max_diff_bytes` and `timeout`: built-in default < config file.
+
+    `root` is the repository root, searched for `.aicommit.toml` after the
+    current directory.
     """
-    file_data = _load_config_file()
+    file_data = _load_config_file(root)
     resolved_model = (
         model
         or os.environ.get("AICOMMIT_MODEL")

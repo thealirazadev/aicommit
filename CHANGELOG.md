@@ -29,6 +29,8 @@
   drafted from (or "nothing staged" was reported) while the commit took every staged file. The
   diff now always covers the whole index, with `a/` and `b/` path prefixes even under
   `diff.mnemonicPrefix` or `diff.noprefix`. Needs git 2.28 or newer.
+- A project's `.aicommit.toml` at the repository root now applies when aicommit runs from a
+  subdirectory; it was only found in the current directory.
 - With stdin closed or redirected (a script, `< /dev/null`), the prompt now aborts with exit 130
   and says to use `--yes` or `--dry-run`, instead of "Unexpected error" with exit 1.
 - When a hook makes `git commit` fail, its output is shown (the last 30 lines) instead of only

@@ -209,7 +209,9 @@ def main(
         root = git.repo_root()
         if root is not None:
             load_env_file(root / ENV_FILENAME)
-        config = load_config(model=model, commit_type=commit_type, scope=scope)
+        config = load_config(
+            model=model, commit_type=commit_type, scope=scope, root=root
+        )
         require_no_operation_in_progress()
         diff = git.require_staged_diff()
         # Scan the whole staged diff, before any size budget cuts it, so a

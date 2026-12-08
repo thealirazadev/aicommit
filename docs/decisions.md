@@ -83,8 +83,9 @@ into an immutable `Config` at startup, and that object is passed down explicitly
 reading the environment throughout the code. For the model the precedence is `--model`, then
 `AICOMMIT_MODEL`, then the config file, then the default `claude-opus-5-5`. Type and scope
 come from flags or the file; `max_diff_bytes` comes only from the file. The file is
-`./.aicommit.toml` if present, otherwise `$XDG_CONFIG_HOME/aicommit/config.toml` (falling back
-to `~/.config`). A file that exists but fails to parse is a `ConfigError` (exit 1) naming the
+`./.aicommit.toml` if present, then `.aicommit.toml` at the repository root (so a project's file
+applies from a subdirectory, as `.env` does), otherwise `$XDG_CONFIG_HOME/aicommit/config.toml`
+(falling back to `~/.config`). A file that exists but fails to parse is a `ConfigError` (exit 1) naming the
 path, not a crash. TOML is read with `tomllib` on 3.11+ and the `tomli` backport on 3.10,
 declared as a conditional dependency.
 

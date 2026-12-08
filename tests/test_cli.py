@@ -542,3 +542,22 @@ def test_end_of_input_at_the_prompt_aborts_without_committing(
         ["git", "rev-parse", "HEAD"], cwd=temp_git_repo, capture_output=True
     )
     assert head.returncode != 0
+
+
+def test_project_config_at_the_repo_root_applies_from_a_subdirectory(
+    temp_git_repo, monkeypatch
+) -> None:
+    (temp_git_repo / ".aicommit.toml").write_text('type = "docs"\n')
+    (temp_git_repo / "src").mkdir()
+    monkeypatch.chdir(temp_git_repo / "src")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(temp_git_repo / "no-xdg"))
+    seen: dict = {}
+
+    def _draft(diff, config):
+        seen["commit_type"] = config.commit_type
+        return "docs: update example"
+
+    monkeypatch.setattr("aicommit.cli.draft_message", _draft)
+    result = CliRunner().invoke(main, ["--dry-run"])
+    assert result.exit_code == 0
+    assert seen == {"commit_type": "docs"}
