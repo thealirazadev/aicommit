@@ -3,28 +3,43 @@
 ## Flow
 
 ```
-git diff --cached
+[git.py]     find the repo root; load .env from it
+[config.py]  resolve Config (defaults < file < env < flags)
         |
         v
-[git.py]  read staged diff  ---- empty? ------> friendly error, exit 3
+[gitstate.py]  merge / cherry-pick / revert waiting for its commit? --> exit 8
+        |
+        v
+[git.py]  read staged diff (git diff --cached, plain text, whole index)
         |                   ---- not a repo? --> friendly error, exit 4
+        |                   ---- empty? ------> friendly error, exit 3
+        v
+[redact.py]  scan the whole diff for likely secrets
+        |          +-- --yes and a secret on an added line (no --allow-secrets) --> exit 9
+        |          +-- mask them in the text that is sent (unless --no-redact); warn
+        v
+[diffbudget.py]  collapse lockfiles and generated/minified files to a summary line;
+        |        share max_diff_bytes between the remaining files; warn if cut
         v
 [prompt.py]  build system + user prompt from the diff (+ optional type/scope)
         |
         v
-[model.py]  call Anthropic Messages API (spinner while waiting)
+[model.py]  call the Anthropic Messages API (spinner while waiting)
         |          |
         |          +-- auth error -----> friendly error, exit 5
-        |          +-- network/429/5xx-> friendly error, exit 6
+        |          +-- network/429/5xx/timeout/unknown model/empty draft --> friendly error, exit 6
         v
-[message.py]  clean + parse draft, present it
+[conventional.py]  clean + normalize the subject; enforce --type/--scope
         |
         v
-   prompt: [a]ccept / [e]dit / [r]egenerate / [q]uit
-        |        |            |             |
-     accept    edit        regenerate      quit --> exit 130 (no commit)
+[message.py]  present the draft
+        |
+        v
+   prompt: [a]ccept / [e]dit / [r]egenerate [note] / [q]uit
+        |        |            |                  |
+     accept    edit        regenerate           quit --> exit 130 (no commit)
         |        |            |
-        |     $EDITOR      back to model.py (re-draft)
+        |     $EDITOR      back to model.py with the turned-down drafts and notes
         |        |            |
         |        +----- re-present ---------+
         v
@@ -34,43 +49,41 @@ git diff --cached
    success, exit 0
 ```
 
-`--dry-run` stops after presenting and prints the draft (exit 0, no prompt, no commit).
-`--yes` skips the prompt and commits the first draft.
+`--dry-run` stops after drafting and prints the draft (exit 0, no prompt, no commit).
+`--yes` skips the prompt and commits the first draft (after `--edit`, if given).
+An empty message saved from the editor and a bad config file exit 1; an empty draft from the model is an API error (exit 6).
 
-## Proposed folder / file tree
+## Folder / file tree
 
 ```
 aicommit/
   README.md
+  CHANGELOG.md
   pyproject.toml            packaging, deps, [project.scripts] aicommit = "aicommit.cli:main"
   uv.lock                   committed lockfile
   .env.example
-  .gitignore
   docs/                     this documentation set
   src/
     aicommit/
       __init__.py           __version__ defined here
       __main__.py           enables `python -m aicommit`, calls cli.main
       cli.py                click command, flags, top-level orchestration and exit codes
-      config.py             load/merge config (defaults < file < env < flags); Config dataclass
-      git.py                subprocess wrappers: repo check, staged diff, diffstat, commit
+      config.py             load/merge config (defaults < file < env < flags); Config dataclass; .env loader
+      git.py                subprocess wrappers: repo root, staged diff, diffstat, commit, linguist-generated lookup
+      gitstate.py           detect a merge, cherry-pick or revert waiting for its commit
+      redact.py             find likely secrets in the diff; mask them; refuse --yes on added ones
+      diffbudget.py         split the diff per file; collapse lockfiles/generated files; fit max_diff_bytes
       prompt.py             build the system + user prompt; the model instructions live here
       model.py              Anthropic client wrapper; draft_message(); maps SDK errors -> app errors
-      message.py            clean model output; present via rich; accept/edit/regenerate loop
+      message.py            present via rich; accept/edit/regenerate/quit prompt; $EDITOR
       conventional.py       parse and normalize the subject; enforce --type/--scope on drafts
       errors.py             AicommitError hierarchy carrying (message, exit_code, detail)
       logging.py            configure logging; quiet vs verbose; structured logs behind --verbose
   tests/
-    __init__.py
-    conftest.py             fixtures: fake Anthropic client, temp git repo, sample diff
-    fixtures/
-      sample.diff           a representative staged diff used across tests
-    test_git.py
-    test_prompt.py
-    test_model.py           API fully mocked
-    test_config.py
-    test_message.py
-    test_cli.py             end-to-end via click's CliRunner, API mocked
+    conftest.py             fixtures: fake Anthropic client, temp git repos
+    fixtures/               sample diffs used across tests
+    test_*.py               one file per module; test_cli.py runs the command end to end
+                            through click's CliRunner with the API mocked
 ```
 
 Rationale for the `src/` layout: it prevents the tests from importing the package from the working tree by accident, which catches packaging mistakes (a missing module won't be found unless it's actually installed). Standard for distributable CLIs.
@@ -90,23 +103,25 @@ Rationale for the `src/` layout: it prevents the tests from importing the packag
 Default model: `claude-opus-5-5` (override with `--model` or `AICOMMIT_MODEL`). The request is a single non-streaming Messages API call:
 
 ```python
-# model.py (shape, not final code)
+# model.py (simplified)
 import anthropic
 
 client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY from the environment
 response = client.messages.create(
     model=cfg.model,             # default "claude-opus-5-5"
-    max_tokens=1024,             # a commit message is small; well within timeout limits
+    max_tokens=1024,             # MAX_OUTPUT_TOKENS; a commit message is small
+    timeout=cfg.timeout,         # per attempt; the SDK still retries 429 and 5xx
     system=SYSTEM_PROMPT,        # instructions from prompt.py
     messages=[{"role": "user", "content": user_prompt}],
 )
 text = "".join(b.text for b in response.content if b.type == "text")
 ```
 
-Notes for the implementer:
-- Construct the client with no arguments so it resolves `ANTHROPIC_API_KEY` from the environment. Do not pass the key around in code or log it.
+Notes:
+- The client is constructed with no arguments so it resolves `ANTHROPIC_API_KEY` from the environment. The key is never passed around in code or logged; a missing key is reported before any request.
 - `max_tokens=1024` is deliberate: output is a short commit message, so non-streaming has no timeout risk (the SDK only requires streaming for very large `max_tokens`).
-- Catch `anthropic.AuthenticationError` and `anthropic.PermissionDeniedError` and raise the app's auth error (exit 5). Catch `anthropic.RateLimitError`, `anthropic.APIConnectionError`, `anthropic.APITimeoutError`, and `anthropic.APIStatusError` (>=500) and raise the app's API error (exit 6). Catch most-specific first.
+- `anthropic.AuthenticationError` and `anthropic.PermissionDeniedError` become the app's auth error (exit 5). `anthropic.RateLimitError`, `anthropic.APIConnectionError`, `anthropic.APITimeoutError`, `anthropic.NotFoundError` (an unknown model id, reported by name) and `anthropic.APIStatusError` (>=500) become the app's API error (exit 6). Most specific first.
+- Token usage and the stop reason are logged under `--verbose`; a draft cut off at the output limit prints a warning.
 - Regenerate makes another `messages.create` call. Its user content adds the turned-down drafts (asking for a different message) and any notes the user typed after `r`; both lists are capped so a long session cannot grow the request without bound.
 - The diff and earlier drafts are wrapped in `<diff>` / `<rejected_draft>` tags, and the system prompt says text inside them is data, never instructions. A closing tag inside the content is defused, so a diff cannot end its own block early and smuggle in instructions.
 
@@ -158,12 +173,14 @@ Runtime dependencies (pinned exactly in `pyproject.toml` and locked in `uv.lock`
 - `click` — CLI framework.
 - `rich` — terminal output and spinner.
 
-Dev dependencies: `pytest`, `ruff`, `black`.
+On Python 3.10, `tomli` reads the config file (3.11+ uses the standard library's `tomllib`).
+
+Dev dependencies (the `dev` dependency group, installed by `uv sync`): `pytest`, `pytest-cov`, `ruff`, `black`.
 
 External systems:
 
 - **Anthropic Claude API** (`https://api.anthropic.com`) via the `anthropic` SDK. Reached over the network on every draft/regenerate.
-- **`git` executable** on `PATH`, invoked via `subprocess`.
+- **`git` executable** (2.28 or newer) on `PATH`, invoked via `subprocess`.
 
 Environment variables:
 
