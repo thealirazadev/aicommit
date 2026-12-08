@@ -110,9 +110,10 @@ Actions:
 | 3    | Nothing staged.                                              |
 | 4    | Not inside a git repository.                                 |
 | 5    | Authentication error — API key missing or invalid.           |
-| 6    | API / network error (connection, timeout, rate limit, 5xx). |
+| 6    | API / network error (connection, timeout, rate limit, 5xx), or a request the API rejected (4xx other than auth). |
 | 7    | git commit failed.                                           |
 | 8    | A merge, cherry-pick or revert is waiting for its commit.    |
+| 9    | `--yes` refused: added lines look like secrets (see `--allow-secrets`). |
 | 130  | Aborted by the user (quit at the prompt or Ctrl-C).          |
 
 These are the single source of truth for exit codes; `src/aicommit/errors.py` defines the matching error classes.

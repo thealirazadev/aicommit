@@ -297,7 +297,8 @@ def main(
         sha = git.create_commit(message)
         _stdout.print(f"Committed {sha}", style="green")
     except AicommitError as error:
-        _console.print(f"Error: {error.message}", style="red")
+        # markup=False: the text can hold the API's words or a typed model id.
+        _console.print(f"Error: {error.message}", style="red", markup=False)
         _exit(error.exit_code)
     except KeyboardInterrupt:
         _console.print("Aborted.", style="red")

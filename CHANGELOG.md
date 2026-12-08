@@ -13,6 +13,10 @@
 ### Fixed
 - A model id the API does not know is reported by name, with where to change it, instead of
   as an unexpected error.
+- A request the API rejects with a 4xx other than an auth error (an account out of credit, an
+  oversized request) is reported with the API's own reason and exit 6 instead of as an
+  unexpected error. Error messages are printed verbatim, so brackets in them no longer crash
+  the output.
 - The README installed `aicommit` from PyPI, where that name is an unrelated project. It now
   installs from this repository.
 - A `.env` file at the repository root is now actually loaded, as the README described (only

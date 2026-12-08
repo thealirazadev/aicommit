@@ -510,3 +510,15 @@ def test_regenerate_tip_shown_unless_quiet(temp_git_repo, monkeypatch) -> None:
     hidden = runner.invoke(main, ["--quiet"], input="q\n")
     assert "Tip: type r followed by a note" in shown.output
     assert "Tip:" not in hidden.output
+
+
+def test_error_message_is_printed_verbatim(temp_git_repo, monkeypatch) -> None:
+    # Error text can carry the API's own words or a user-typed model id; rich
+    # must not read brackets in it as markup (a stray "[/x]" used to crash).
+    def _reject(diff, config):
+        raise ApiError("The Anthropic API rejected the request (400): bad [/x] value")
+
+    monkeypatch.setattr("aicommit.cli.draft_message", _reject)
+    result = CliRunner().invoke(main, ["--yes"])
+    assert result.exit_code == 6
+    assert "bad [/x] value" in result.output

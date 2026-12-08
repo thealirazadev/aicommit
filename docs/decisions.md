@@ -38,9 +38,11 @@ This preserves multi-line bodies, blank lines and special characters exactly, so
 Inner modules raise subclasses of `AicommitError`, each carrying a one-line user message, an
 exit code and optional detail. `cli.py` catches them in a single place, prints `Error: ...`
 to stderr and exits with the error's code. The codes are stable so the tool is scriptable:
-3 nothing staged, 4 not a repository, 5 API key missing or invalid, 6 network, rate limit or
-server error, 7 git commit failed, 1 an empty edited message, a malformed config file or any
-unexpected error, and 130 for quit or Ctrl-C. Unexpected exceptions are logged with their
+3 nothing staged, 4 not a repository, 5 API key missing or invalid, 6 network, rate limit,
+server error or a request the API rejected, 7 git commit failed, 8 a merge, cherry-pick or
+revert waiting for its commit, 9 `--yes` refused because added lines look like secrets, 1 an
+empty edited message, a malformed config file or any unexpected error, and 130 for quit or
+Ctrl-C. Unexpected exceptions are logged with their
 traceback at debug level only, so a raw traceback never reaches the user by default.
 
 ## 5. The API key is checked before the SDK client is built
@@ -65,9 +67,11 @@ limit prints a `Warning:` so a cut-off message is not accepted unnoticed.
 SDK exceptions are mapped most specific first: authentication and permission errors become
 `AuthError` (exit 5); a 404 becomes an `ApiError` that names the configured model, since a
 mistyped model id is by far its likeliest cause; rate limits, connection errors and timeouts
-become `ApiError` (exit 6); other status errors become `ApiError` only for 5xx. A non-auth 4xx is deliberately re-raised
-rather than reported as a network problem, since it points to a bad request, not a transient
-failure.
+become `ApiError` (exit 6); 5xx errors become `ApiError` with a try-again message. Any other
+4xx (an account out of credit is a 400, an oversized request a 413) also becomes `ApiError`,
+but its message says the API rejected the request and quotes the API's own reason on one
+bounded line with control characters removed. These used to be re-raised and reached the user
+as "Unexpected error" (exit 1), which hid a cause the user can fix.
 
 ## 7. Configuration is resolved once into a frozen dataclass
 

@@ -39,6 +39,31 @@ def clean_message(text: str) -> str:
     return "\n".join(lines).strip()
 
 
+_MAX_REASON = 300
+
+
+def _api_reason(error: anthropic.APIStatusError) -> str:
+    """The error message from the API's JSON body, on one bounded line.
+
+    Control characters are replaced so the text cannot move the cursor or
+    restyle the terminal when it is printed.
+    """
+    body = error.body
+    reason = None
+    if isinstance(body, dict):
+        inner = body.get("error")
+        if isinstance(inner, dict):
+            reason = inner.get("message")
+        reason = reason or body.get("message")
+    if not isinstance(reason, str) or not reason.strip():
+        return "no reason given."
+    cleaned = "".join(ch if ch.isprintable() else " " for ch in reason)
+    cleaned = " ".join(cleaned.split())
+    if len(cleaned) > _MAX_REASON:
+        cleaned = cleaned[: _MAX_REASON - 3].rstrip() + "..."
+    return cleaned
+
+
 def _log_response(response: object) -> None:
     """Log token usage and warn when the draft was cut off by the output limit.
 
@@ -135,7 +160,13 @@ def draft_message(
                 "Anthropic API error (server). Try again shortly.",
                 detail=str(error),
             ) from error
-        raise
+        # Any other 4xx: an account out of credit (400), a request too large
+        # (413), and so on. The API's own reason is the useful part.
+        raise ApiError(
+            f"The Anthropic API rejected the request ({error.status_code}): "
+            f"{_api_reason(error)}",
+            detail=str(error),
+        ) from error
     _log_response(response)
     text = "".join(block.text for block in response.content if block.type == "text")
     message = clean_message(text)

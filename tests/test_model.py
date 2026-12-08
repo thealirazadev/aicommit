@@ -222,11 +222,32 @@ def test_missing_api_key_maps_to_auth_error(monkeypatch) -> None:
         draft_message("diff", Config())
 
 
-def test_client_status_error_is_not_swallowed() -> None:
+def test_rejected_request_reports_the_api_reason() -> None:
+    # A 400 is what the API sends when the account is out of credit; it used to
+    # escape as an unexpected error (exit 1) with no hint of the cause.
+    body = {
+        "type": "error",
+        "error": {
+            "type": "invalid_request_error",
+            "message": "Your credit balance is too low to access the API.\x1b[2J",
+        },
+    }
+    error = anthropic.BadRequestError("bad request", response=_response(400), body=body)
+    client = _RaisingClient(error)
+    with pytest.raises(ApiError) as caught:
+        draft_message("diff", Config(), client_factory=lambda: client)
+    assert caught.value.exit_code == 6
+    assert "(400)" in caught.value.message
+    assert "credit balance is too low" in caught.value.message
+    assert "\x1b" not in caught.value.message
+
+
+def test_rejected_request_without_a_reason_still_maps_to_api_error() -> None:
     error = anthropic.APIStatusError("teapot", response=_response(418), body=None)
     client = _RaisingClient(error)
-    with pytest.raises(anthropic.APIStatusError):
+    with pytest.raises(ApiError) as caught:
         draft_message("diff", Config(), client_factory=lambda: client)
+    assert "(418)" in caught.value.message
 
 
 @pytest.mark.parametrize(
