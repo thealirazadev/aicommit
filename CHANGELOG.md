@@ -16,6 +16,10 @@
 - CI runs lint, the format check, and tests on every push, with a 90 percent coverage gate.
 
 ### Fixed
+- Control characters in a drafted message (terminal escape sequences, NUL, bell, C1 controls,
+  bidirectional overrides) are removed before the message is shown or committed, so model
+  output cannot restyle the terminal or make `git log` read differently from what is stored.
+  A lone carriage return becomes a line break. Tabs and line breaks are kept.
 - A model id the API does not know is reported by name, with where to change it, instead of
   as an unexpected error.
 - A request the API rejects with a 4xx other than an auth error (an account out of credit, an

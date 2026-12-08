@@ -167,6 +167,11 @@ send your real key to another host. A variable already set in the environment al
 The prompt asks for the bare message, but a model sometimes wraps it in a Markdown code
 fence anyway, and committed as is the fence line becomes the subject. `clean_message` trims
 whitespace and removes a fence that wraps the whole message; a fence inside the body is kept.
+It first removes control characters: ANSI escape sequences whole, every other C0/C1 control
+and DEL, and bidirectional overrides and isolates. Model output is untrusted text (the diff
+it reads can carry instructions), and these characters would restyle the terminal in the
+preview or make `git log` show text in a different order from what is stored. A lone carriage
+return becomes a line break rather than being dropped, so text before it stays visible.
 An empty result is an `ApiError` (exit 6) rather than an empty commit. The draft is printed as
 `rich.text.Text`, never as a markup string, so brackets such as `[x]` in a message show in the
 preview and in `--dry-run` output exactly as they will be committed. The diff itself is read

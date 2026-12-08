@@ -272,6 +272,43 @@ def test_clean_message(raw: str, expected: str) -> None:
     assert clean_message(raw) == expected
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        # ANSI escape sequences go whole, not just their ESC byte.
+        ("\x1b[31mfeat: add x\x1b[0m", "feat: add x"),
+        ("feat: add \x1b]8;;https://example.com\x07link\x1b]8;;\x07", "feat: add link"),
+        # Other C0 and C1 controls and DEL are removed; tabs are kept.
+        ("feat: add\x00 x\x07\x08\x7f\x85\x9b", "feat: add x"),
+        ("feat: add x\n\n- item\tone", "feat: add x\n\n- item\tone"),
+        # A carriage return could hide text in a terminal; it becomes a line break.
+        ("feat: harmless\rfix: hidden", "feat: harmless\nfix: hidden"),
+        ("feat: add x\r\n\r\nBody.\r\n", "feat: add x\n\nBody."),
+        # Bidirectional overrides and isolates can make a log read differently.
+        ("fix: check \u202euser\u202c access", "fix: check user access"),
+        ("fix: \u2066a\u2069 b \u2067c\u2069 \u2068d\u2069", "fix: a b c d"),
+        # Ordinary non-ASCII text is untouched.
+        ("docs: café naïve résumé 日本語", "docs: café naïve résumé 日本語"),
+    ],
+)
+def test_clean_message_strips_control_characters(raw: str, expected: str) -> None:
+    assert clean_message(raw) == expected
+
+
+def test_draft_message_strips_control_characters_from_model_output() -> None:
+    client = _TextClient("\x1b[2Jfeat(api): add\x00 pagination\x1b[0m")
+    result = draft_message(
+        "diff --git a/f b/f\n", Config(), client_factory=lambda: client
+    )
+    assert result == "feat(api): add pagination"
+
+
+def test_draft_message_of_only_control_characters_is_empty() -> None:
+    client = _TextClient("\x1b[0m\x00\x07")
+    with pytest.raises(ApiError):
+        draft_message("diff --git a/f b/f\n", Config(), client_factory=lambda: client)
+
+
 def test_draft_message_strips_code_fence_from_model_output() -> None:
     client = _TextClient("```\nfeat(api): add pagination\n```")
     result = draft_message(

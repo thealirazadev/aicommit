@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections.abc import Callable, Sequence
 
 import anthropic
@@ -20,16 +21,46 @@ _FENCE = "```"
 MAX_OUTPUT_TOKENS = 1024
 
 
+# ANSI escape sequences: CSI (`ESC [ ... final`), OSC (`ESC ] ... BEL` or
+# `ESC ] ... ESC \`, used for hyperlinks and window titles), then any other
+# two-byte escape. Removed whole, so no `[31m` is left behind.
+_ANSI_ESCAPE = re.compile(
+    r"\x1b\[[0-?]*[ -/]*[@-~]" r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)" r"|\x1b[@-_]?"
+)
+# Bidirectional embeddings, overrides and isolates: they make text display in a
+# different order from the one stored, so a log could read unlike what it says.
+_BIDI_CONTROLS = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
+def strip_control_characters(text: str) -> str:
+    """Remove characters that would act on a terminal instead of being read.
+
+    Escape sequences go whole, then every other C0 and C1 control and DEL is
+    dropped, along with bidirectional overrides. Line breaks are kept (a lone
+    carriage return becomes one, so it cannot hide the text before it) and so
+    are tabs.
+    """
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _ANSI_ESCAPE.sub("", text)
+    return "".join(
+        ch
+        for ch in text
+        if ch in "\n\t"
+        or not (ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or ch in _BIDI_CONTROLS)
+    )
+
+
 def clean_message(text: str) -> str:
     """Turn raw model output into commit message text.
 
-    Trims surrounding whitespace and removes a Markdown code fence wrapped around
-    the whole message: an opening line of three backticks (optionally followed by
-    a language tag) and a closing line of three backticks. Models add one now and
-    then despite the prompt, and committed as is the fence line would become the
-    commit subject.
+    Removes control characters and escape sequences (see
+    `strip_control_characters`), trims surrounding whitespace and removes a
+    Markdown code fence wrapped around the whole message: an opening line of
+    three backticks (optionally followed by a language tag) and a closing line of
+    three backticks. Models add one now and then despite the prompt, and
+    committed as is the fence line would become the commit subject.
     """
-    lines = text.strip().splitlines()
+    lines = strip_control_characters(text).strip().splitlines()
     if (
         len(lines) >= 2
         and lines[0].strip().startswith(_FENCE)
