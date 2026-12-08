@@ -21,6 +21,10 @@
   subject, and an empty draft is reported instead of committed.
 - Brackets in a drafted message are shown verbatim in the preview and in `--dry-run` output.
 - The staged diff is read without color or external diff tools, whatever the git config says.
+- Run from a subdirectory with `diff.relative = true`, only that subdirectory's changes were
+  drafted from (or "nothing staged" was reported) while the commit took every staged file. The
+  diff now always covers the whole index, with `a/` and `b/` path prefixes even under
+  `diff.mnemonicPrefix` or `diff.noprefix`. Needs git 2.28 or newer.
 - A config file value of the wrong type is a friendly error instead of an unexpected crash.
 - Python 3.10 is supported through the `tomli` backport.
 - Choice letters in the accept, edit, regenerate, and quit prompt are no longer swallowed as

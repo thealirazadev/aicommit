@@ -48,7 +48,16 @@ def repo_root() -> Path | None:
 
 # Plain diff text regardless of the user's git config: `color.ui = always` would put
 # ANSI codes in the prompt, and `diff.external` would run another program instead.
-_PLAIN_DIFF_FLAGS = ["--no-color", "--no-ext-diff"]
+# `diff.relative = true` would show only the current subdirectory (or nothing at all)
+# while `git commit` still commits every staged file, and `diff.mnemonicPrefix` or
+# `diff.noprefix` would change the a/ and b/ path prefixes the diff budget reads.
+_PLAIN_DIFF_FLAGS = [
+    "--no-color",
+    "--no-ext-diff",
+    "--no-relative",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+]
 # With the default `core.quotePath`, a path such as `café.txt` is printed as
 # `"caf\303\251.txt"`, and the model would see (and repeat) the octal escapes.
 _LITERAL_PATHS = ["-c", "core.quotePath=false"]

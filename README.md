@@ -28,7 +28,7 @@ See `docs/architecture.md` for the full design and `docs/decisions.md` for the m
 ## Prerequisites
 
 - Python 3.10 or newer.
-- `git` on your `PATH`.
+- git 2.28 or newer on your `PATH`.
 - An Anthropic API key exported as `ANTHROPIC_API_KEY` (see `.env.example`).
 
 ## Install

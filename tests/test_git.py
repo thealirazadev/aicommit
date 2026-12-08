@@ -172,3 +172,31 @@ def test_read_staged_diff_shows_non_ascii_paths_literally(temp_git_repo) -> None
     assert "café.txt" in diff
     assert "café.txt" in stat
     assert "\\303\\251" not in diff
+
+
+def test_staged_diff_ignores_diff_relative_from_a_subdirectory(
+    temp_git_repo, monkeypatch
+) -> None:
+    # With `diff.relative = true`, `git diff --cached` run from a subdirectory
+    # shows only that subdirectory, but `git commit` still commits everything.
+    subprocess.run(
+        ["git", "config", "diff.relative", "true"], cwd=temp_git_repo, check=True
+    )
+    (temp_git_repo / "sub").mkdir()
+    monkeypatch.chdir(temp_git_repo / "sub")
+
+    diff = git.require_staged_diff()
+    assert "example.txt" in diff
+    assert "example.txt" in git.read_staged_diffstat()
+
+
+def test_staged_diff_uses_a_b_prefixes_whatever_the_config(temp_git_repo) -> None:
+    # The diff budget and the generated-file lookup read paths from a/ and b/
+    # headers; `diff.mnemonicPrefix` would print c/ and i/ for --cached and
+    # `diff.noprefix` none at all.
+    for key in ("diff.mnemonicPrefix", "diff.noprefix"):
+        subprocess.run(["git", "config", key, "true"], cwd=temp_git_repo, check=True)
+        diff = git.read_staged_diff()
+        assert "diff --git a/example.txt b/example.txt" in diff
+        assert "+++ b/example.txt" in diff
+        subprocess.run(["git", "config", "--unset", key], cwd=temp_git_repo, check=True)
