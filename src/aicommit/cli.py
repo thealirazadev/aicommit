@@ -303,6 +303,15 @@ def main(
     except KeyboardInterrupt:
         _console.print("Aborted.", style="red")
         _exit(130)
+    except EOFError:
+        # stdin closed or not a terminal (a script, a hook, `< /dev/null`):
+        # there is no answer to the prompt, so nothing is committed.
+        _console.print(
+            "Aborted: no answer at the prompt (stdin closed). "
+            "Use --yes or --dry-run when not running at a terminal.",
+            style="red",
+        )
+        _exit(130)
     except Exception:
         logger.debug("event=unexpected_error", exc_info=True)
         _console.print(

@@ -522,3 +522,23 @@ def test_error_message_is_printed_verbatim(temp_git_repo, monkeypatch) -> None:
     result = CliRunner().invoke(main, ["--yes"])
     assert result.exit_code == 6
     assert "bad [/x] value" in result.output
+
+
+def test_end_of_input_at_the_prompt_aborts_without_committing(
+    temp_git_repo, monkeypatch
+) -> None:
+    # stdin closed or redirected from /dev/null: no answer means no commit, and the
+    # error says how to run without a prompt instead of "Unexpected error".
+    monkeypatch.setattr(
+        "aicommit.cli.draft_message",
+        lambda diff, config: "fix(cli): handle empty diff",
+    )
+    runner = CliRunner()
+    result = runner.invoke(main, [], input="")
+    assert result.exit_code == 130
+    assert "Unexpected error" not in result.output
+    assert "--yes" in result.output and "--dry-run" in result.output
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=temp_git_repo, capture_output=True
+    )
+    assert head.returncode != 0

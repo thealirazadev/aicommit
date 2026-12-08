@@ -114,7 +114,7 @@ Actions:
 | 7    | git commit failed.                                           |
 | 8    | A merge, cherry-pick or revert is waiting for its commit.    |
 | 9    | `--yes` refused: added lines look like secrets (see `--allow-secrets`). |
-| 130  | Aborted by the user (quit at the prompt or Ctrl-C).          |
+| 130  | Aborted by the user (quit at the prompt or Ctrl-C), or stdin closed with no answer at the prompt. |
 
 These are the single source of truth for exit codes; `src/aicommit/errors.py` defines the matching error classes.
 

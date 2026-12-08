@@ -29,6 +29,8 @@
   drafted from (or "nothing staged" was reported) while the commit took every staged file. The
   diff now always covers the whole index, with `a/` and `b/` path prefixes even under
   `diff.mnemonicPrefix` or `diff.noprefix`. Needs git 2.28 or newer.
+- With stdin closed or redirected (a script, `< /dev/null`), the prompt now aborts with exit 130
+  and says to use `--yes` or `--dry-run`, instead of "Unexpected error" with exit 1.
 - When a hook makes `git commit` fail, its output is shown (the last 30 lines) instead of only
   the first line, which was often the hook's banner rather than the reason.
 - A `git diff` that fails (a corrupt index, or a git older than 2.28) is reported with git's
