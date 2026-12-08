@@ -216,3 +216,32 @@ def test_a_failing_git_diff_is_reported_not_taken_as_nothing_staged(
 
     with pytest.raises(GitError, match="index file"):
         git.require_staged_diff()
+
+
+def test_commit_failure_shows_the_hook_output_not_just_its_first_line(
+    temp_git_repo,
+) -> None:
+    hook = temp_git_repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text(
+        "#!/bin/sh\n"
+        'echo "lint: checking 1 file"\n'
+        'echo "example.txt:1: trailing whitespace" >&2\n'
+        "exit 1\n"
+    )
+    hook.chmod(0o755)
+
+    with pytest.raises(GitCommitError) as raised:
+        git.create_commit("fix: x\n")
+
+    assert "lint: checking 1 file" in raised.value.message
+    assert "example.txt:1: trailing whitespace" in raised.value.message
+
+
+def test_long_git_output_keeps_its_last_lines() -> None:
+    output = "\n".join(f"line {n}" for n in range(1, 101))
+
+    message = GitCommitError(output).message
+
+    assert "line 100" in message and "line 71" in message
+    assert "line 70\n" not in message
+    assert "70 earlier lines not shown" in message

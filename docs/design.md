@@ -93,7 +93,7 @@ After the panel, prompt:
 - An unrecognized answer re-prompts (does not crash, does not commit).
 
 Actions:
-- **accept** — write the current message to a temp file and run `git commit -F <tmpfile>`. On success, print a green confirmation with the short SHA (`Committed a1b2c3d`) and exit 0. On git failure, print the git error and exit 7.
+- **accept** — write the current message to a temp file and run `git commit -F <tmpfile>`. On success, print a green confirmation with the short SHA (`Committed a1b2c3d`) and exit 0. On git failure, print git's output (including what a failing hook printed, last 30 lines) and exit 7.
 - **edit** — open the current message in `$EDITOR` (via `click.edit`, which falls back to a sensible default editor). If the edited text is non-empty, replace the draft and re-display the panel + prompt. If it is empty/blank, print `Commit message is empty; nothing committed.` and exit 1.
 - **regenerate** — call the API again (spinner), replace the draft with the new one, re-display the panel + prompt. The request carries the drafts turned down so far (the last 3, each cut to 2,000 characters), with an instruction to write something noticeably different, and every note typed after `r` in this session (the last 5), so earlier steering is kept without retyping it. Verbose logs record only how many drafts and notes were sent, never their text.
 - **quit** — print `Aborted.` and exit 130. No commit.

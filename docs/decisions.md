@@ -31,7 +31,9 @@ The accepted message is written to a temporary file and passed with `-F` instead
 This preserves multi-line bodies, blank lines and special characters exactly, so
 `git log -1 --pretty=%B` matches what the user accepted. The temp file is removed in a
 `finally` block even when the commit fails, and a failed commit raises `GitCommitError`
-(exit 7) with the first line of git's stderr, falling back to stdout when stderr is empty.
+(exit 7) with git's stderr, falling back to stdout when stderr is empty. Git sends a hook's
+output to stderr, and a failing hook's reason is usually at the end (its first line is often a
+banner), so the error keeps the last 30 lines rather than the first one.
 
 ## 4. Typed errors with fixed exit codes, caught once
 

@@ -51,14 +51,26 @@ class ApiError(AicommitError):
         super().__init__(message, exit_code=6, detail=detail)
 
 
-class GitCommitError(AicommitError):
-    """Raised when `git commit` exits non-zero."""
+# A failing hook (a linter, a test run) can print a lot; its verdict is at the end.
+MAX_GIT_OUTPUT_LINES = 30
 
-    def __init__(self, git_stderr_first_line: str) -> None:
-        super().__init__(
-            f"git commit failed: {git_stderr_first_line}",
-            exit_code=7,
-        )
+
+class GitCommitError(AicommitError):
+    """Raised when `git commit` exits non-zero.
+
+    Carries git's output, which includes everything a failing hook printed:
+    the first line alone is often a hook's banner rather than the reason.
+    """
+
+    def __init__(self, git_output: str) -> None:
+        lines = git_output.strip().splitlines() or ["unknown error"]
+        if len(lines) == 1:
+            super().__init__(f"git commit failed: {lines[0]}", exit_code=7)
+            return
+        shown = lines[-MAX_GIT_OUTPUT_LINES:]
+        hidden = len(lines) - len(shown)
+        head = [f"[{hidden} earlier lines not shown]"] if hidden else []
+        super().__init__("git commit failed:\n" + "\n".join(head + shown), exit_code=7)
 
 
 class GitError(AicommitError):

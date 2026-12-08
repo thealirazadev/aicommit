@@ -120,8 +120,9 @@ def create_commit(message: str) -> str:
             tmp_file.write(message)
         result = _run_git(["commit", "-F", tmp_path])
         if result.returncode != 0:
-            lines = (result.stderr or result.stdout).strip().splitlines()
-            raise GitCommitError(lines[0] if lines else "unknown error")
+            # Git sends a hook's output to stderr; its own "nothing to commit" goes
+            # to stdout.
+            raise GitCommitError(result.stderr.strip() or result.stdout)
     finally:
         os.unlink(tmp_path)
     return _run_git(["rev-parse", "--short", "HEAD"]).stdout.strip()
