@@ -29,6 +29,8 @@
   drafted from (or "nothing staged" was reported) while the commit took every staged file. The
   diff now always covers the whole index, with `a/` and `b/` path prefixes even under
   `diff.mnemonicPrefix` or `diff.noprefix`. Needs git 2.28 or newer.
+- A `git diff` that fails (a corrupt index, or a git older than 2.28) is reported with git's
+  reason and exit 1, instead of as "No staged changes".
 - A config file value of the wrong type is a friendly error instead of an unexpected crash.
 - Python 3.10 is supported through the `tomli` backport.
 - Choice letters in the accept, edit, regenerate, and quit prompt are no longer swallowed as

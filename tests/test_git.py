@@ -5,7 +5,12 @@ import subprocess
 import pytest
 
 from aicommit import git
-from aicommit.errors import GitCommitError, NoStagedChangesError, NotAGitRepoError
+from aicommit.errors import (
+    GitCommitError,
+    GitError,
+    NoStagedChangesError,
+    NotAGitRepoError,
+)
 
 
 def test_is_inside_git_repo_true(temp_git_repo) -> None:
@@ -200,3 +205,14 @@ def test_staged_diff_uses_a_b_prefixes_whatever_the_config(temp_git_repo) -> Non
         assert "diff --git a/example.txt b/example.txt" in diff
         assert "+++ b/example.txt" in diff
         subprocess.run(["git", "config", "--unset", key], cwd=temp_git_repo, check=True)
+
+
+def test_a_failing_git_diff_is_reported_not_taken_as_nothing_staged(
+    temp_git_repo,
+) -> None:
+    # A corrupt index (or a git too old for --no-relative) makes `git diff` fail with
+    # no output; that must not read as "No staged changes".
+    (temp_git_repo / ".git" / "index").write_bytes(b"garbage")
+
+    with pytest.raises(GitError, match="index file"):
+        git.require_staged_diff()

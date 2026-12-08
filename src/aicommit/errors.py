@@ -61,6 +61,15 @@ class GitCommitError(AicommitError):
         )
 
 
+class GitError(AicommitError):
+    """Raised when a git command that reads the repository exits non-zero."""
+
+    def __init__(self, command: str, git_stderr: str) -> None:
+        lines = git_stderr.strip().splitlines()
+        reason = lines[0] if lines else "unknown error"
+        super().__init__(f"{command} failed: {reason}", exit_code=1)
+
+
 class SecretsStagedError(AicommitError):
     """Raised when `--yes` would commit added lines that look like secrets."""
 

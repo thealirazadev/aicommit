@@ -9,7 +9,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from aicommit.diffbudget import fit_diff
-from aicommit.errors import GitCommitError, NoStagedChangesError, NotAGitRepoError
+from aicommit.errors import (
+    GitCommitError,
+    GitError,
+    NoStagedChangesError,
+    NotAGitRepoError,
+)
 
 
 def _run_git(
@@ -63,18 +68,27 @@ _PLAIN_DIFF_FLAGS = [
 _LITERAL_PATHS = ["-c", "core.quotePath=false"]
 
 
+def _read_diff(*extra: str) -> str:
+    """Run `git diff --cached`; a failure raises `GitError` with git's reason.
+
+    A failed run prints nothing on stdout, which would otherwise read as an
+    empty index ("No staged changes") when the index is corrupt or the git is
+    too old for one of `_PLAIN_DIFF_FLAGS`.
+    """
+    result = _run_git([*_LITERAL_PATHS, "diff", "--cached", *extra, *_PLAIN_DIFF_FLAGS])
+    if result.returncode != 0:
+        raise GitError("git diff", result.stderr)
+    return result.stdout
+
+
 def read_staged_diff() -> str:
     """Return the staged diff produced by `git diff --cached`."""
-    result = _run_git([*_LITERAL_PATHS, "diff", "--cached", *_PLAIN_DIFF_FLAGS])
-    return result.stdout
+    return _read_diff()
 
 
 def read_staged_diffstat() -> str:
     """Return the diffstat summary produced by `git diff --cached --stat`."""
-    result = _run_git(
-        [*_LITERAL_PATHS, "diff", "--cached", "--stat", *_PLAIN_DIFF_FLAGS]
-    )
-    return result.stdout
+    return _read_diff("--stat")
 
 
 def build_diff_payload(diff: str, max_diff_bytes: int) -> tuple[str, bool]:

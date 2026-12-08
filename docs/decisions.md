@@ -41,7 +41,8 @@ to stderr and exits with the error's code. The codes are stable so the tool is s
 3 nothing staged, 4 not a repository, 5 API key missing or invalid, 6 network, rate limit,
 server error or a request the API rejected, 7 git commit failed, 8 a merge, cherry-pick or
 revert waiting for its commit, 9 `--yes` refused because added lines look like secrets, 1 an
-empty edited message, a malformed config file or any unexpected error, and 130 for quit or
+empty edited message, a malformed config file, a `git diff` that failed (a corrupt index, say)
+or any unexpected error, and 130 for quit or
 Ctrl-C. Unexpected exceptions are logged with their
 traceback at debug level only, so a raw traceback never reaches the user by default.
 
