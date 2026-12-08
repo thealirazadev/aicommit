@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from dataclasses import dataclass
@@ -89,8 +90,14 @@ def _validate_config_file(path: str, data: dict) -> None:
             raise ConfigError(path, detail="max_diff_bytes must be a positive integer")
     if "timeout" in data:
         value = data["timeout"]
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-            raise ConfigError(path, detail="timeout must be a positive number")
+        # TOML allows inf and nan; neither is a number of seconds to wait.
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or value <= 0
+        ):
+            raise ConfigError(path, detail="timeout must be a positive, finite number")
 
 
 def _parse_env_value(raw: str) -> str:

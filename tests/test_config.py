@@ -135,6 +135,9 @@ def test_malformed_config_file_raises_config_error(tmp_path) -> None:
         ("timeout = 0\n", "timeout"),
         ("timeout = -1.5\n", "timeout"),
         ("timeout = true\n", "timeout"),
+        # TOML has inf and nan; neither is a usable number of seconds.
+        ("timeout = inf\n", "timeout"),
+        ("timeout = nan\n", "timeout"),
     ],
 )
 def test_wrongly_typed_config_value_raises_config_error(
