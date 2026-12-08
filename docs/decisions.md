@@ -41,8 +41,8 @@ Inner modules raise subclasses of `AicommitError`, each carrying a one-line user
 exit code and optional detail. `cli.py` catches them in a single place, prints `Error: ...`
 to stderr and exits with the error's code. The codes are stable so the tool is scriptable:
 3 nothing staged, 4 not a repository, 5 API key missing or invalid, 6 network, rate limit,
-server error or a request the API rejected, 7 git commit failed, 8 a merge, cherry-pick or
-revert waiting for its commit, 9 `--yes` refused because added lines look like secrets, 1 an
+server error or a request the API rejected, 7 git commit failed, 8 a rebase, am, merge,
+cherry-pick or revert in progress, 9 `--yes` refused because added lines look like secrets, 1 an
 empty edited message, a malformed config file, a `git diff` that failed (a corrupt index, say)
 or any unexpected error, and 130 for quit or
 Ctrl-C. Unexpected exceptions are logged with their
@@ -173,7 +173,7 @@ preview and in `--dry-run` output exactly as they will be committed. The diff it
 with `--no-color --no-ext-diff`, so a `color.ui = always` or `diff.external` setting in the
 user's git config cannot put escape codes or another tool's output into the prompt.
 
-## 15. No draft while a merge, cherry-pick or revert waits for its commit
+## 15. No draft while a rebase, am, merge, cherry-pick or revert is in progress
 
 When one of these stops for conflicts (or runs with `--no-commit`), git has already written
 the message it wants in `MERGE_MSG` (`Merge branch 'x'`, the picked commit's message,
@@ -184,5 +184,12 @@ still had two parents. `gitstate.require_no_operation_in_progress` checks for
 `MERGE_HEAD`, `CHERRY_PICK_HEAD` and `REVERT_HEAD` through `git rev-parse --git-path`, so
 linked worktrees resolve to their own state, and stops with exit code 8 and the
 `git <operation> --continue` / `--abort` command to run instead. Nothing is sent to the API.
-A rebase is not blocked: committing at an `edit` stop is how a commit is split, and that is
-exactly the kind of commit aicommit is for.
+
+A rebase and `git am` are stopped the same way (`rebase-merge/` or `rebase-apply/` under the
+git dir; `rebase-apply/applying` marks am). At a conflicted step, the staged diff is the
+replayed commit plus the resolution, and `git rebase --continue` or `git am --continue`
+keeps the original message; a fresh commit there would split history in an unintended way.
+A rebase was not blocked at first, because committing at an `edit` stop is how a commit is
+split. That case still works: `--allow-in-progress` skips the check for one run. Blocking by
+default with an explicit override was chosen over guessing from the rebase's state, since
+a wrong guess silently replaces a message the user meant to keep.

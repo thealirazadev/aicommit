@@ -177,6 +177,13 @@ def _check_scope(_ctx, _param, value: str | None) -> str | None:
     default=False,
     help="Send the diff without masking likely secrets.",
 )
+@click.option(
+    "--allow-in-progress",
+    "allow_in_progress",
+    is_flag=True,
+    default=False,
+    help="Run even while a rebase, am, merge, cherry-pick or revert is in progress.",
+)
 @click.version_option(
     version=__version__, prog_name="aicommit", message="%(prog)s %(version)s"
 )
@@ -192,6 +199,7 @@ def main(
     no_color: bool,
     allow_secrets: bool,
     no_redact: bool,
+    allow_in_progress: bool,
 ) -> None:
     """Draft a Conventional Commit message from the staged git diff."""
     if dry_run and yes_:
@@ -212,7 +220,8 @@ def main(
         config = load_config(
             model=model, commit_type=commit_type, scope=scope, root=root
         )
-        require_no_operation_in_progress()
+        if not allow_in_progress:
+            require_no_operation_in_progress()
         diff = git.require_staged_diff()
         # Scan the whole staged diff, before any size budget cuts it, so a
         # secret past the cut is still found and still blocks --yes.

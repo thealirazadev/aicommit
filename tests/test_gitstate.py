@@ -117,3 +117,82 @@ def test_cli_refuses_during_a_merge_and_commits_nothing(
     assert _git(repo, "rev-parse", "HEAD").stdout.strip() == head
     # git's own message is still there for `git merge --continue`.
     assert (repo / ".git" / "MERGE_MSG").read_text().startswith("Merge branch")
+
+
+def test_conflicted_rebase_is_detected(conflicting_branches) -> None:
+    repo, _ = conflicting_branches
+    _git(repo, "checkout", "-q", "feature")
+    assert _git(repo, "rebase", "main", check=False).returncode != 0
+    _resolve(repo)
+    assert operation_in_progress() == "rebase"
+    with pytest.raises(OperationInProgressError) as caught:
+        require_no_operation_in_progress()
+    assert caught.value.exit_code == 8
+    assert "git rebase --continue" in caught.value.message
+    assert "git rebase --abort" in caught.value.message
+    assert "--allow-in-progress" in caught.value.message
+
+
+def test_apply_backend_rebase_is_detected(conflicting_branches) -> None:
+    repo, _ = conflicting_branches
+    _git(repo, "checkout", "-q", "feature")
+    assert _git(repo, "rebase", "--apply", "main", check=False).returncode != 0
+    _resolve(repo)
+    assert operation_in_progress() == "rebase"
+
+
+def test_rebase_stopped_for_edit_is_detected(conflicting_branches, monkeypatch) -> None:
+    repo, _ = conflicting_branches
+    _git(repo, "checkout", "-q", "feature")
+    monkeypatch.setenv("GIT_SEQUENCE_EDITOR", "sed -i -e s/^pick/edit/")
+    _git(repo, "rebase", "-i", "HEAD~1")
+    assert operation_in_progress() == "rebase"
+
+
+def test_am_is_detected(conflicting_branches) -> None:
+    repo, feature = conflicting_branches
+    patch = repo.parent / "feature.patch"
+    patch.write_text(_git(repo, "format-patch", "-1", "--stdout", feature).stdout)
+    assert _git(repo, "am", str(patch), check=False).returncode != 0
+    assert operation_in_progress() == "am"
+    with pytest.raises(OperationInProgressError) as caught:
+        require_no_operation_in_progress()
+    assert "git am --continue" in caught.value.message
+    assert "git am --abort" in caught.value.message
+
+
+def test_cli_refuses_during_a_rebase(conflicting_branches, monkeypatch) -> None:
+    repo, _ = conflicting_branches
+    _git(repo, "checkout", "-q", "feature")
+    _git(repo, "rebase", "main", check=False)
+    _resolve(repo)
+    calls: list[str] = []
+    monkeypatch.setattr(
+        "aicommit.cli.draft_message",
+        lambda diff, config: calls.append(diff) or "fix: resolve",
+    )
+    result = CliRunner().invoke(main, ["--dry-run"])
+    assert result.exit_code == 8
+    assert "A rebase is in progress" in " ".join(result.output.split())
+    assert calls == []
+
+
+def test_allow_in_progress_commits_during_a_rebase_edit_stop(
+    conflicting_branches, monkeypatch
+) -> None:
+    repo, _ = conflicting_branches
+    _git(repo, "checkout", "-q", "feature")
+    monkeypatch.setenv("GIT_SEQUENCE_EDITOR", "sed -i -e s/^pick/edit/")
+    _git(repo, "rebase", "-i", "HEAD~1")
+    (repo / "split.txt").write_text("a new commit while the rebase is stopped\n")
+    _git(repo, "add", "split.txt")
+    monkeypatch.setattr(
+        "aicommit.cli.draft_message", lambda diff, config: "feat: add split file"
+    )
+    result = CliRunner().invoke(main, ["--yes", "--allow-in-progress"])
+    assert result.exit_code == 0, result.output
+    assert _git(repo, "log", "-1", "--format=%s").stdout.strip() == (
+        "feat: add split file"
+    )
+    # The rebase itself is untouched and still waiting to be continued.
+    assert operation_in_progress() == "rebase"

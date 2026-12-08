@@ -27,6 +27,7 @@ Running `aicommit` with staged changes drafts a Conventional Commit message, sho
 | `--no-color`      |       | flag   | off     | Disable ANSI color. Also disabled automatically when `NO_COLOR` is set.                   |
 | `--allow-secrets` |       | flag   | off     | Let `--yes` commit even when added lines look like secrets (see below).                   |
 | `--no-redact`     |       | flag   | off     | Send the diff to the API without masking likely secrets. Findings are still reported.    |
+| `--allow-in-progress` |   | flag   | off     | Run even while a rebase, am, merge, cherry-pick or revert is in progress (exit 8 otherwise). |
 | `--version`       |       | flag   | -       | Print `aicommit <version>` and exit 0.                                                    |
 | `--help`          |       | flag   | -       | Print help and exit 0.                                                                    |
 
@@ -112,7 +113,7 @@ Actions:
 | 5    | Authentication error — API key missing or invalid.           |
 | 6    | API / network error (connection, timeout, rate limit, 5xx), or a request the API rejected (4xx other than auth). |
 | 7    | git commit failed.                                           |
-| 8    | A merge, cherry-pick or revert is waiting for its commit.    |
+| 8    | A rebase, am, merge, cherry-pick or revert is in progress (see `--allow-in-progress`). |
 | 9    | `--yes` refused: added lines look like secrets (see `--allow-secrets`). |
 | 130  | Aborted by the user (quit at the prompt or Ctrl-C), or stdin closed with no answer at the prompt. |
 

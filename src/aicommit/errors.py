@@ -117,12 +117,14 @@ class ConfigError(AicommitError):
 
 
 class OperationInProgressError(AicommitError):
-    """Raised when a merge, cherry-pick or revert is waiting for its commit."""
+    """Raised when a rebase, am, merge, cherry-pick or revert is in progress."""
 
     def __init__(self, operation: str) -> None:
         super().__init__(
             f"A {operation} is in progress. Finish it with "
             f"'git {operation} --continue' to keep git's message, "
-            f"or cancel it with 'git {operation} --abort'.",
+            f"or cancel it with 'git {operation} --abort'. "
+            "To commit new work anyway (at a rebase 'edit' stop, say), "
+            "pass --allow-in-progress.",
             exit_code=8,
         )

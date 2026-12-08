@@ -7,7 +7,8 @@
 [config.py]  resolve Config (defaults < file < env < flags)
         |
         v
-[gitstate.py]  merge / cherry-pick / revert waiting for its commit? --> exit 8
+[gitstate.py]  rebase / am / merge / cherry-pick / revert in progress? --> exit 8
+               (skipped with --allow-in-progress)
         |
         v
 [git.py]  read staged diff (git diff --cached, plain text, whole index)
@@ -70,7 +71,7 @@ aicommit/
       cli.py                click command, flags, top-level orchestration and exit codes
       config.py             load/merge config (defaults < file < env < flags); Config dataclass; .env loader
       git.py                subprocess wrappers: repo root, staged diff, diffstat, commit, linguist-generated lookup
-      gitstate.py           detect a merge, cherry-pick or revert waiting for its commit
+      gitstate.py           detect a rebase, am, merge, cherry-pick or revert in progress
       redact.py             find likely secrets in the diff; mask them; refuse --yes on added ones
       diffbudget.py         split the diff per file; collapse lockfiles/generated files; fit max_diff_bytes
       prompt.py             build the system + user prompt; the model instructions live here

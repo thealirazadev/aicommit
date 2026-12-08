@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+- aicommit now also stops (exit 8) during a rebase or `git am`, not only during a merge,
+  cherry-pick or revert, and says how to continue or abort. To commit new work at a rebase
+  `edit` stop, as before, pass the new `--allow-in-progress` flag.
+
 ### Added
 - Optional config file for settings such as the model and the diff size limit.
 - Oversized staged diffs are cut to a size limit before they are sent to the model.
