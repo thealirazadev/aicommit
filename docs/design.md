@@ -108,7 +108,7 @@ Actions:
 | Code | Meaning                                                        |
 | ---- | ------------------------------------------------------------- |
 | 0    | Success — commit created, or `--dry-run` printed a message.  |
-| 1    | Unexpected/internal error, empty edited message, malformed config file, or git could not read the staged diff (e.g. a corrupt index). |
+| 1    | Unexpected/internal error, empty edited message, malformed config file, git could not read the staged diff (e.g. a corrupt index), or `--reuse` found no saved message. |
 | 2    | CLI usage error (bad flags; click default).                  |
 | 3    | Nothing staged.                                              |
 | 4    | Not inside a git repository.                                 |
