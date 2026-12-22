@@ -19,6 +19,9 @@
 - CI runs lint, the format check, and tests on every push, with a 90 percent coverage gate.
 - Opaque tokens after `Bearer` (an `Authorization` header in a script or a curl line) are
   masked before the diff is sent, as JWTs already were.
+- Unquoted secrets in YAML, INI, `.properties` and `.env` files (`password: s3cr3t...`,
+  `spring.datasource.password=...`) are masked too; before, only quoted values and upper-case
+  `.env` names were.
 
 ### Fixed
 - Control characters in a drafted message (terminal escape sequences, NUL, bell, C1 controls,

@@ -357,3 +357,41 @@ def test_cli_is_silent_without_secrets(temp_git_repo, monkeypatch) -> None:
     result = CliRunner().invoke(main, ["--dry-run"])
     assert result.exit_code == 0
     assert "Masked" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("path", "line"),
+    [
+        (
+            "src/main/resources/application.properties",
+            "+spring.datasource.password=Sup3rS3cret9",
+        ),
+        ("config/app.yml", "+  password: Sup3rS3cret9"),
+        ("setup.cfg", "+db_password = Sup3rS3cret9"),
+        (".env.local", "+api_token=Sup3rS3cret9"),
+    ],
+)
+def test_unquoted_secrets_in_config_files_are_masked(path: str, line: str) -> None:
+    result = redact_secrets(_diff(path, [line]))
+    assert [f.kind for f in result.findings] == ["assigned-secret"]
+    assert "Sup3rS3cret9" not in result.text
+
+
+@pytest.mark.parametrize(
+    ("path", "line"),
+    [
+        ("app.py", "+password = Sup3rS3cret9"),
+        ("app.py", "+token = request.headers_token"),
+        ("config.yml", "+password: ${DB_PASSWORD}"),
+        ("config.yml", "+token_url: https://auth.test/token"),
+        ("config.yml", "+password: /run/secrets/db_pass"),
+        ("config.yml", "+access_token: two words"),
+    ],
+)
+def test_unquoted_values_outside_config_files_or_not_secret_are_left(
+    path: str, line: str
+) -> None:
+    diff = _diff(path, [line])
+    result = redact_secrets(diff)
+    assert result.findings == ()
+    assert result.text == diff

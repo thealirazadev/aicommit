@@ -4,7 +4,8 @@ The whole diff goes to the Anthropic API, so a key staged by mistake, or one
 sitting in the context lines around a change, would leave the machine with it.
 Every content line (added, removed and context) is scanned with patterns for
 well-known token formats, private key blocks, credentials in URLs and quoted
-values assigned to names such as `password` or `api_key`. Matches are replaced
+values assigned to names such as `password` or `api_key` (unquoted ones too, in
+YAML, INI, `.properties` and `.env` files). Matches are replaced
 with `[REDACTED:<kind>]`; the staged files themselves are never changed.
 
 The patterns favour precision: a missed secret is still sent, but a false
@@ -90,6 +91,16 @@ _TOKEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
 )
+
+# `password: s3cr3t...` or `db.password=s3cr3t...` with no quotes, in config files only:
+# YAML, INI and .properties values need none, while in code the same shape is usually an
+# expression (`token = request.token`). The key must end with the secret word and the
+# value must be the rest of the line.
+_CONFIG_ASSIGNMENT = re.compile(
+    r"(?i)^\s*[\w.-]*(?:password|passwd|secret|token|api_?key|apikey|access_?key|"
+    r"private_?key|auth_?key)\s*[:=]\s*(?P<secret>[^\s\"'`#/.][^\s#]{7,})\s*$"
+)
+_CONFIG_SUFFIXES = (".yml", ".yaml", ".ini", ".cfg", ".conf", ".properties", ".env")
 
 _KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
 _KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
@@ -186,11 +197,18 @@ def _replacer(kind: str, hits: list[str]) -> Callable[[re.Match[str]], str]:
     return replace
 
 
-def _redact_content(content: str) -> tuple[str, list[str]]:
+def _is_config_file(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1].lower()
+    return name.endswith(_CONFIG_SUFFIXES) or name.startswith(".env")
+
+
+def _redact_content(content: str, config_file: bool = False) -> tuple[str, list[str]]:
     """Mask every token in one line's content; return it and the kinds found."""
     hits: list[str] = []
     for kind, pattern in _TOKEN_PATTERNS:
         content = pattern.sub(_replacer(kind, hits), content)
+    if config_file:
+        content = _CONFIG_ASSIGNMENT.sub(_replacer("assigned-secret", hits), content)
     return content, hits
 
 
@@ -256,7 +274,7 @@ def redact_secrets(diff: str) -> RedactedDiff:
             tail = content[end.end() :] if end else ""
             in_key = end is None
             content = content[: begin.start()] + _mask("private-key") + tail
-        content, kinds = _redact_content(content)
+        content, kinds = _redact_content(content, _is_config_file(path))
         findings.extend(Finding(path, number, kind, prefix == "+") for kind in kinds)
         out.append(raw if content == line[1:] else prefix + content + ending)
     return RedactedDiff("".join(out), tuple(findings))
