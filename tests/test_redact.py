@@ -25,6 +25,9 @@ STRIPE_KEY = "sk_" + "live_" + "51HqLtq2" * 3
 SLACK_TOKEN = "xox" + "b-1234567890-abcdefghijkl"
 GOOGLE_KEY = "AIza" + "SyD" + "k7Q2" * 8
 OPAQUE_TOKEN = "q8Zr" + "T2vLx9" * 5
+STRIPE_TEST_KEY = "sk_" + "test_" + "51HqLtq2" * 3
+PYPI_TOKEN = "pypi-" + "AgEIcHlwaS5vcmc" + "Qk7zR2" * 8
+NPM_UUID_TOKEN = "4f6b1c2e-8a3d-" + "4e9f-b1c2-3d4e5f6a7b8c"
 JWT = "eyJ" + "hbGciOiJIUzI1NiJ9" + ".eyJ" + "zdWIiOiIxMjM0In0" + ".c2lnbmF0dXJlX2hlcmU"
 
 
@@ -57,6 +60,15 @@ def _diff(path: str, lines: list[str], start: int = 1) -> str:
         ('+  "password": "hunter2hunter2",', "assigned-secret", "hunter2hunter2"),
         ("+DB_PASSWORD=s3cr3t-Pa55word", "assigned-secret", "s3cr3t-Pa55word"),
         ("+export API_TOKEN=abcdef123456", "assigned-secret", "abcdef123456"),
+        (f"+s = Stripe('{STRIPE_TEST_KEY}')", "stripe-secret-key", STRIPE_TEST_KEY),
+        (f"+password = {PYPI_TOKEN}", "pypi-token", PYPI_TOKEN),
+        (
+            f"+//registry.npmjs.org/:_authToken={NPM_UUID_TOKEN}",
+            "npm-registry-auth",
+            NPM_UUID_TOKEN,
+        ),
+        ("+SECRET_KEY = 'q8x!k2m9qz@w3e4r5'", "assigned-secret", "q8x!k2m9qz@w3e4r5"),
+        ('+aws_secret_key = "Zq8vB2nM4kL6pR0t"', "assigned-secret", "Zq8vB2nM4kL6pR0t"),
     ],
 )
 def test_known_secret_formats_are_masked(line: str, kind: str, secret) -> None:
@@ -126,6 +138,8 @@ def test_url_credentials_keep_the_user_and_host() -> None:
         "+# Requests carry a bearer authentication_header_value from the session.",
         '+headers["Authorization"] = f"Bearer {token}"',
         "+curl -H 'Authorization: Bearer YOUR_TOKEN_12345678901234' https://api.test",
+        "+//registry.npmjs.org/:_authToken=${NPM_TOKEN}",
+        '+secret_key_path = "/etc/app/secret.key"',
     ],
 )
 def test_placeholders_and_ordinary_code_are_left_alone(line: str) -> None:
@@ -369,6 +383,7 @@ def test_cli_is_silent_without_secrets(temp_git_repo, monkeypatch) -> None:
         ("config/app.yml", "+  password: Sup3rS3cret9"),
         ("setup.cfg", "+db_password = Sup3rS3cret9"),
         (".env.local", "+api_token=Sup3rS3cret9"),
+        ("config/app.yml", "+  secret_key: Sup3rS3cret9"),
     ],
 )
 def test_unquoted_secrets_in_config_files_are_masked(path: str, line: str) -> None:

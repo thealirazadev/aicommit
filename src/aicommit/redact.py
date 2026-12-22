@@ -41,9 +41,21 @@ _TOKEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "slack-webhook",
         re.compile(r"https://hooks\.slack\.com/services/[A-Za-z0-9/_-]{20,}"),
     ),
-    ("stripe-secret-key", re.compile(r"\b[rs]k_live_[A-Za-z0-9]{16,}")),
+    # Test-mode keys too: they still read and write the account's test data.
+    ("stripe-secret-key", re.compile(r"\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}")),
     ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}")),
     ("npm-token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("pypi-token", re.compile(r"\bpypi-[A-Za-z0-9_-]{50,}")),
+    # `.npmrc` registry credentials: `//registry.example/:_authToken=...`, and the older
+    # `_auth` and `_password` (base64) forms. Older npm tokens are bare UUIDs, which no
+    # prefix pattern above recognizes.
+    (
+        "npm-registry-auth",
+        re.compile(
+            r"(?i):_(?:authToken|auth|password)\s*=\s*"
+            r"(?P<secret>[^\s\"'`$#][^\s\"'`#]{7,})"
+        ),
+    ),
     (
         "jwt",
         re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
@@ -77,7 +89,7 @@ _TOKEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "assigned-secret",
         re.compile(
-            r"(?i)(?:password|passwd|secret|token|api_?key|apikey|"
+            r"(?i)(?:password|passwd|secret|secret_?key|token|api_?key|apikey|"
             r"access_?key|private_?key|auth_?key|credentials?)[\"']?\s*"
             r"(?::=|=>|[:=])\s*(?P<quote>[\"'`])(?P<secret>[^\"'`\s]{8,})(?P=quote)"
         ),
@@ -97,7 +109,7 @@ _TOKEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 # expression (`token = request.token`). The key must end with the secret word and the
 # value must be the rest of the line.
 _CONFIG_ASSIGNMENT = re.compile(
-    r"(?i)^\s*[\w.-]*(?:password|passwd|secret|token|api_?key|apikey|access_?key|"
+    r"(?i)^\s*[\w.-]*(?:password|passwd|secret|secret_?key|token|api_?key|apikey|access_?key|"
     r"private_?key|auth_?key)\s*[:=]\s*(?P<secret>[^\s\"'`#/.][^\s#]{7,})\s*$"
 )
 _CONFIG_SUFFIXES = (".yml", ".yaml", ".ini", ".cfg", ".conf", ".properties", ".env")

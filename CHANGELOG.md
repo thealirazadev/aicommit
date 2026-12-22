@@ -22,6 +22,10 @@
 - Unquoted secrets in YAML, INI, `.properties` and `.env` files (`password: s3cr3t...`,
   `spring.datasource.password=...`) are masked too; before, only quoted values and upper-case
   `.env` names were.
+- Stripe test-mode keys, PyPI tokens, `.npmrc` registry credentials (`:_authToken=`, `_auth`,
+  `_password`, including the older UUID tokens) and values assigned to `secret_key` names
+  (Django's `SECRET_KEY`, say) are masked before the diff is sent; before, all of them were
+  sent as staged.
 
 ### Fixed
 - Control characters in a drafted message (terminal escape sequences, NUL, bell, C1 controls,
