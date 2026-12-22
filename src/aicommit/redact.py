@@ -113,6 +113,11 @@ _CONFIG_ASSIGNMENT = re.compile(
     r"private_?key|auth_?key)\s*[:=]\s*(?P<secret>[^\s\"'`#/.][^\s#]{7,})\s*$"
 )
 _CONFIG_SUFFIXES = (".yml", ".yaml", ".ini", ".cfg", ".conf", ".properties", ".env")
+# The same `.npmrc` keys unscoped (`_authToken=...`, for the default registry), only in
+# a file named .npmrc: in code, `_auth = AuthHandler(config)` is a plain assignment.
+_NPMRC_ASSIGNMENT = re.compile(
+    r"(?i)^\s*_(?:authToken|auth|password)\s*=\s*(?P<secret>[^\s\"'`$#][^\s\"'`#]{7,})"
+)
 
 _KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
 _KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
@@ -214,13 +219,21 @@ def _is_config_file(path: str) -> bool:
     return name.endswith(_CONFIG_SUFFIXES) or name.startswith(".env")
 
 
-def _redact_content(content: str, config_file: bool = False) -> tuple[str, list[str]]:
+def _is_npmrc(path: str) -> bool:
+    return path.rsplit("/", 1)[-1].lower() == ".npmrc"
+
+
+def _redact_content(
+    content: str, config_file: bool = False, npmrc: bool = False
+) -> tuple[str, list[str]]:
     """Mask every token in one line's content; return it and the kinds found."""
     hits: list[str] = []
     for kind, pattern in _TOKEN_PATTERNS:
         content = pattern.sub(_replacer(kind, hits), content)
     if config_file:
         content = _CONFIG_ASSIGNMENT.sub(_replacer("assigned-secret", hits), content)
+    if npmrc:
+        content = _NPMRC_ASSIGNMENT.sub(_replacer("npm-registry-auth", hits), content)
     return content, hits
 
 
@@ -301,7 +314,9 @@ def redact_secrets(diff: str) -> RedactedDiff:
             tail = content[end.end() :] if end else ""
             in_key = end is None
             content = content[: begin.start()] + _mask("private-key") + tail
-        content, kinds = _redact_content(content, _is_config_file(path))
+        content, kinds = _redact_content(
+            content, _is_config_file(path), _is_npmrc(path)
+        )
         findings.extend(Finding(path, number, kind, prefix == "+") for kind in kinds)
         out.append(raw if content == line[1:] else prefix + content + ending)
     return RedactedDiff("".join(out), tuple(findings))

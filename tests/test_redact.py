@@ -408,6 +408,19 @@ def test_unquoted_secrets_in_config_files_are_masked(path: str, line: str) -> No
 
 
 @pytest.mark.parametrize(
+    "line",
+    [f"+_authToken={NPM_UUID_TOKEN}", "+_auth = dXNlcjpwYXNzd29yZDEyMw=="],
+)
+def test_unscoped_npmrc_credentials_are_masked_in_npmrc_only(line: str) -> None:
+    secret = line.split("=", 1)[1].strip()
+    masked = redact_secrets(_diff("web/.npmrc", [line]))
+    assert [f.kind for f in masked.findings] == ["npm-registry-auth"]
+    assert secret not in masked.text
+    code = _diff("app.py", ["+_auth = AuthHandler(config)"])
+    assert redact_secrets(code).text == code
+
+
+@pytest.mark.parametrize(
     ("path", "line"),
     [
         ("app.py", "+password = Sup3rS3cret9"),

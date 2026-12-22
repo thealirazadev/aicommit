@@ -28,6 +28,8 @@
   sent as staged.
 
 ### Fixed
+- Unscoped `.npmrc` credentials (`_authToken=...`, `_auth=...` for the default registry) are
+  masked in `.npmrc` files too; only the registry-scoped `//host/:_authToken=` form was.
 - A secret on a staged line after a form feed, vertical tab, `\x85` or U+2028/U+2029 was sent
   unmasked: the diff was split into lines at those characters too, and the part after one,
   having no `+`/`-` prefix, was not scanned. Diffs are now split at newlines only, which also
