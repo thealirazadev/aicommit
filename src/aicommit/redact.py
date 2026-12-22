@@ -47,6 +47,14 @@ _TOKEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "jwt",
         re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
     ),
+    # An opaque token after `Bearer`, as in an Authorization header or a curl
+    # line. Requiring a digit keeps prose like "bearer authentication_scheme" out.
+    (
+        "bearer-token",
+        re.compile(
+            r"(?i)\bbearer\s+(?P<secret>(?=[A-Za-z._~+/=-]*[0-9])[A-Za-z0-9._~+/=-]{20,})"
+        ),
+    ),
     # The scheme is bounded: unbounded, every position of a long dotted run
     # (minified code) re-scanned the rest of the line, which is quadratic.
     (

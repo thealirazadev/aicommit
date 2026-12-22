@@ -24,6 +24,7 @@ OPENAI_KEY = "sk-" + "proj-" + "Ab1" * 14
 STRIPE_KEY = "sk_" + "live_" + "51HqLtq2" * 3
 SLACK_TOKEN = "xox" + "b-1234567890-abcdefghijkl"
 GOOGLE_KEY = "AIza" + "SyD" + "k7Q2" * 8
+OPAQUE_TOKEN = "q8Zr" + "T2vLx9" * 5
 JWT = "eyJ" + "hbGciOiJIUzI1NiJ9" + ".eyJ" + "zdWIiOiIxMjM0In0" + ".c2lnbmF0dXJlX2hlcmU"
 
 
@@ -48,6 +49,11 @@ def _diff(path: str, lines: list[str], start: int = 1) -> str:
         (f"+SLACK={SLACK_TOKEN}", "slack-token", SLACK_TOKEN),
         (f"+  maps_key: {GOOGLE_KEY}", "google-api-key", GOOGLE_KEY),
         (f"+Authorization: Bearer {JWT}", "jwt", JWT),
+        (
+            f"+curl -H 'Authorization: Bearer {OPAQUE_TOKEN}' https://api.test",
+            "bearer-token",
+            OPAQUE_TOKEN,
+        ),
         ('+  "password": "hunter2hunter2",', "assigned-secret", "hunter2hunter2"),
         ("+DB_PASSWORD=s3cr3t-Pa55word", "assigned-secret", "s3cr3t-Pa55word"),
         ("+export API_TOKEN=abcdef123456", "assigned-secret", "abcdef123456"),
@@ -117,6 +123,9 @@ def test_url_credentials_keep_the_user_and_host() -> None:
         '+max_tokens = "1024"',
         "+password = short",
         "+def rotate_secret(secret_id: str) -> None:",
+        "+# Requests carry a bearer authentication_header_value from the session.",
+        '+headers["Authorization"] = f"Bearer {token}"',
+        "+curl -H 'Authorization: Bearer YOUR_TOKEN_12345678901234' https://api.test",
     ],
 )
 def test_placeholders_and_ordinary_code_are_left_alone(line: str) -> None:
