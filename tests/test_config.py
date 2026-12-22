@@ -202,6 +202,19 @@ def test_load_env_file_skips_empty_values_and_keeps_quoted_hashes(
     assert os.environ["AICOMMIT_MODEL"] == "claude #1"
 
 
+def test_load_env_file_drops_quotes_before_a_trailing_comment(
+    tmp_path, _clean_env_keys
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        'ANTHROPIC_API_KEY="sk-ant-from-file"  # personal key\n'
+        "AICOMMIT_MODEL='claude #2' #team default\n"
+    )
+    assert load_env_file(env_file) == ["ANTHROPIC_API_KEY", "AICOMMIT_MODEL"]
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-from-file"
+    assert os.environ["AICOMMIT_MODEL"] == "claude #2"
+
+
 @pytest.mark.parametrize(
     "content",
     ['type = "Feat: x"\n', 'scope = "api)"\n', 'scope = "api\\nfeat: injected"\n'],

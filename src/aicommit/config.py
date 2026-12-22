@@ -101,10 +101,18 @@ def _validate_config_file(path: str, data: dict) -> None:
 
 
 def _parse_env_value(raw: str) -> str:
-    """Strip matching surrounding quotes, or a trailing ` # comment` when unquoted."""
+    """The value inside its quotes, or before a ` # comment` when unquoted.
+
+    A quoted value may be followed by a comment (`KEY="value"  # note`), as dotenv files
+    allow; the quotes used to be kept then, so the API key sent had a `"` at each end.
+    """
     value = raw.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-        return value[1:-1]
+    if value[:1] in ("'", '"'):
+        end = value.find(value[0], 1)
+        if end != -1:
+            rest = value[end + 1 :].strip()
+            if not rest or rest.startswith("#"):
+                return value[1:end]
     return value.split(" #", 1)[0].strip()
 
 

@@ -28,6 +28,8 @@
   sent as staged.
 
 ### Fixed
+- A quoted value in `.env` followed by a comment (`ANTHROPIC_API_KEY="sk-ant-..."  # mine`)
+  kept its quotes, so the key sent to the API had a `"` at each end and was refused.
 - Control characters in a drafted message (terminal escape sequences, NUL, bell, C1 controls,
   bidirectional overrides) are removed before the message is shown or committed, so model
   output cannot restyle the terminal or make `git log` read differently from what is stored.
