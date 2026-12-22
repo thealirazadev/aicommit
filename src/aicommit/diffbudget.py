@@ -18,6 +18,8 @@ import posixpath
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from aicommit.redact import diff_lines
+
 _FILE_HEADER = "diff --git "
 
 # Matched against the file's base name. Lockfiles are rewritten by tools, so their
@@ -158,7 +160,7 @@ def split_diff(diff: str) -> list[FileDiff]:
     is kept as a section of its own so nothing is silently lost.
     """
     sections: list[list[str]] = []
-    for line in diff.splitlines(keepends=True):
+    for line in diff_lines(diff):
         if line.startswith(_FILE_HEADER) or not sections:
             sections.append([])
         sections[-1].append(line)
@@ -196,7 +198,7 @@ def is_low_signal(file: FileDiff, generated: bool | None = None) -> bool:
     if any(fnmatch.fnmatchcase(name, pattern) for pattern in LOW_SIGNAL_PATTERNS):
         return True
     return any(
-        len(line.encode()) > _MINIFIED_LINE_BYTES for line in file.text.splitlines()
+        len(line.encode()) > _MINIFIED_LINE_BYTES for line in file.text.split("\n")
     )
 
 
@@ -212,7 +214,7 @@ def _cut_section(file: FileDiff, cap: int) -> str:
     """Return the file's section cut at a line boundary to at most `cap` bytes."""
     kept: list[str] = []
     used = 0
-    lines = file.text.splitlines(keepends=True)
+    lines = diff_lines(file.text)
     for line in lines:
         size = len(line.encode())
         if used + size > cap:

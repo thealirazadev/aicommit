@@ -32,6 +32,16 @@ def test_split_diff_finds_each_file_and_counts_lines() -> None:
     assert "".join(f.text for f in files) == diff
 
 
+def test_split_diff_breaks_lines_at_newlines_only() -> None:
+    # A form feed or U+2028 inside a line used to split it: the piece after it
+    # counted as no line, and one that read "diff --git ..." started a new file.
+    diff = _section("a.py", ["x\x0cdiff --git a/b b/b", "y\u2028z"])
+    files = split_diff(diff)
+    assert [f.path for f in files] == ["a.py"]
+    assert (files[0].added, files[0].removed) == (2, 0)
+    assert "".join(f.text for f in files) == diff
+
+
 def test_split_diff_ignores_plus_minus_header_lines() -> None:
     files = split_diff(_section("a.py", ["x"]))
     assert (files[0].added, files[0].removed) == (1, 0)

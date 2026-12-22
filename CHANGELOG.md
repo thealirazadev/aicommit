@@ -28,6 +28,10 @@
   sent as staged.
 
 ### Fixed
+- A secret on a staged line after a form feed, vertical tab, `\x85` or U+2028/U+2029 was sent
+  unmasked: the diff was split into lines at those characters too, and the part after one,
+  having no `+`/`-` prefix, was not scanned. Diffs are now split at newlines only, which also
+  keeps the per-file line counts and size cut right.
 - A quoted value in `.env` followed by a comment (`ANTHROPIC_API_KEY="sk-ant-..."  # mine`)
   kept its quotes, so the key sent to the API had a `"` at each end and was refused.
 - Control characters in a drafted message (terminal escape sequences, NUL, bell, C1 controls,

@@ -149,6 +149,21 @@ def test_placeholders_and_ordinary_code_are_left_alone(line: str) -> None:
     assert result.text == diff
 
 
+@pytest.mark.parametrize(
+    "separator", ["\x0c", "\x0b", "\x1c", "\x85", "\u2028", "\u2029"]
+)
+def test_a_secret_after_a_form_feed_or_line_separator_is_masked(separator: str) -> None:
+    # str.splitlines broke the line there, and the piece after it, having no +/- prefix,
+    # was passed through unscanned.
+    diff = _diff("app.py", [f'+x = 1{separator}password = "hunter2hunter2"', "+y = 2"])
+    result = redact_secrets(diff)
+    assert "hunter2hunter2" not in result.text
+    assert [(f.kind, f.line, f.added) for f in result.findings] == [
+        ("assigned-secret", 1, True)
+    ]
+    assert result.text.count("\n") == diff.count("\n")
+
+
 def test_private_key_block_is_masked_from_begin_to_end() -> None:
     begin = "-----BEGIN " + "RSA PRIVATE KEY-----"
     end = "-----END " + "RSA PRIVATE KEY-----"

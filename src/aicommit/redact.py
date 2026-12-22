@@ -232,6 +232,21 @@ def _path_from_header(line: str) -> str:
     return path[2:] if path[:2] in ("a/", "b/") else path
 
 
+def diff_lines(text: str) -> list[str]:
+    """The lines of a diff, split on newlines only, each keeping its line ending.
+
+    `str.splitlines` also breaks at form feeds, vertical tabs, `\\x1c`-`\\x1e`,
+    `\\x85` and U+2028/U+2029, which can all sit inside one line of a staged
+    file. The piece after one has no `+`, `-` or space prefix, so it was taken
+    for a non-content line and sent unscanned, secrets included.
+    """
+    lines = text.split("\n")
+    split = [line + "\n" for line in lines[:-1]]
+    if lines[-1]:
+        split.append(lines[-1])
+    return split
+
+
 def redact_secrets(diff: str) -> RedactedDiff:
     """Return `diff` with likely secrets masked, and a finding for each one.
 
@@ -245,7 +260,7 @@ def redact_secrets(diff: str) -> RedactedDiff:
     in_hunk = False
     in_key = False
     new_line = 0
-    for raw in diff.splitlines(keepends=True):
+    for raw in diff_lines(diff):
         line = raw.rstrip("\r\n")
         ending = raw[len(line) :]
         if line.startswith(_FILE_HEADER):
